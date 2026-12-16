@@ -13,7 +13,7 @@ This is a fork of [feldorn/free-games-claimer](https://github.com/feldorn/free-g
 - **German storefronts** — `FGC_REGION=de` runs Prime Gaming on `luna.amazon.de` and Epic on `store.epicgames.com/de` with a German browser, and the page checks understand the German labels.
 - **Matrix and XMPP notifications** — Matrix (homeserver, room, access token) and/or XMPP (account, password, recipients or group chat) in **Settings → Notifications**, sent alongside any apprise URL.
 - **Run summary** — optional single message after every run with what each service claimed or failed (**Settings → Notifications → Run summary**).
-- **Games only** — AliExpress, FAB, Joybuy and Microsoft Rewards are removed from this build: no cards, settings, stats or scheduler for them.
+- **Fewer services** — FAB, Joybuy and Microsoft Rewards are removed from this build: no cards, settings, stats or scheduler for them. AliExpress stays (opt-in).
 
 Per-release changes are tracked in [CHANGELOG.md](CHANGELOG.md); the fork's own changes are at the top.
 
@@ -29,6 +29,12 @@ Services are grouped by what they actually do.
 | <img alt="logo steam" src="https://store.steampowered.com/favicon.ico" width="24" align="middle" /> [Steam](https://store.steampowered.com) | Free-to-keep promotions only (not F2P or free weekends). Optional weekly claim of Steam's [Points Shop free item](https://store.steampowered.com/points/shop/c/freeitems) badge/avatar-frame/sticker *(opt-in, off by default)*. |
 
 > **Discovery via community aggregators.** Epic and Steam claim eligible games surfaced by [gamerpower.com](https://www.gamerpower.com/) or [r/FreeGameFindings](https://www.reddit.com/r/FreeGameFindings/) that don't show up in the storefront's own feed. GOG entries from the same aggregators surface as notify-only items so you can claim them through the panel's noVNC view. See the [Discoveries tab](docs/PANEL.md#discoveries-tab) for the live list with AUTO / NOTIFY / CLAIMED / SKIP / MANUAL badges.
+
+**Coin collector** — daily-cadence reward:
+
+| Service | Notes |
+|---|---|
+| 🛒 [AliExpress](https://m.aliexpress.com) | Daily check-in coins, optional browse missions and quiz (`AE_MISSIONS=1`) *(opt-in; disabled by default — enable it on the Sessions tab or with `AE_ACTIVE=1`; see [Bot detection](docs/REFERENCE.md#bot-detection--what-works-what-doesnt))* |
 
 **Watchers** — notify-only; surface new free items so you can grab them yourself:
 
@@ -201,7 +207,7 @@ Multiple accounts inside a single container is not planned upstream (see [feldor
 - **[docs/NETWORKING.md](docs/NETWORKING.md)** — Reverse-proxy setups (subdomain, split-subdomain, subfolder) with SWAG / NPM examples.
 - **[docs/REFERENCE.md](docs/REFERENCE.md)** — Bot detection posture, data storage layout, HTTP API, and troubleshooting.
 
-The docs come from upstream and still describe AliExpress, FAB, Joybuy and Microsoft Rewards in places; those parts don't apply to this build.
+The docs come from upstream and still describe FAB, Joybuy and Microsoft Rewards in places; those parts don't apply to this build.
 - **[docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)** — Home Assistant REST-sensor integration with example template sensors, binary sensors, and automations.
 
 ---
