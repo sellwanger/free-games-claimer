@@ -9,6 +9,7 @@ import { epicImportMissingSessionReason } from '#src/epic-session.js';
 import { cfg } from '#src/config.js';
 import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH, readConfigFile, writeConfigFile, setByPath as cfgSetByPath, deleteByPath as cfgDeleteByPath } from '#src/app-config.js';
 import { notifyTargets } from '#src/notify-targets.js';
+import { createRunCollector, buildRunSummary } from '#src/run-summary.js';
 import { SITES as SITE_REGISTRY, REMOVED_SITE_IDS, getLoginSitesById, getClaimScriptOrder, getLinkedActiveMap, getClaimDbFiles, getServiceRows, normalizeClaimCommand } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, COLLECTOR_PATTERNS as GP_COLLECTOR_PATTERNS, GP_TITLE_HINTS } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, cleanTitle as fgfCleanTitle, COLLECTOR_TITLE_PATTERNS as FGF_COLLECTOR_PATTERNS } from '#src/freegamefindings.js';
@@ -1929,6 +1930,8 @@ function runAllScripts({ source = 'panel', sites = null, extraEnv = null } = {})
   });
 
   runProcess = child;
+  // Fork: per-run collector for the optional run-summary notification.
+  const runCollector = createRunCollector();
   // Reset the diagnostics scanner's per-stream tail buffers so the
   // previous run's tail can't bleed into this run's first-event window
   // (would re-trigger fingerprints we already recorded). Also clears
@@ -1978,6 +1981,7 @@ function runAllScripts({ source = 'panel', sites = null, extraEnv = null } = {})
       }
       const lines = text.split('\n').filter(l => l.length);
       lines.forEach(l => {
+        runCollector.line(l);
         // [run] markers are the parser-only sibling of the human "summary:"
         // line — same data, twice. Hide them from the panel's Logs tab
         // (they still show up in `docker logs` for developer debugging,
@@ -2084,6 +2088,7 @@ function runAllScripts({ source = 'panel', sites = null, extraEnv = null } = {})
         // the "===" delimiter reads cleaner without it.
         runLog.push({ type: 'system', text: footer, time: null });
       }
+      sendRunSummary(runCollector, runAgg, { source: runSource, exitCode: code, durationSec: runStartedAt ? Math.round((Date.now() - runStartedAt) / 1000) : null });
       // "Scripts finished with exit code N" runLog push removed —
       // the run-complete footer above carries the exit code, and
       // duplicating it in two consecutive lines was redundant.
@@ -3682,6 +3687,35 @@ async function getStatsSummary() {
     msPointsThisMonth: ms.monthEarned,
   };
 }
+
+// Fork: one notification for the whole claim run (Settings → Notifications →
+// Run summary). Reads the settings live so changes apply without a restart,
+// sends through the same targets as every other notification (NOTIFY URLs +
+// Matrix) and is independent of notifyLevel except 'off'. Fire-and-forget.
+function sendRunSummary(collector, agg, { source, exitCode, durationSec }) {
+  try {
+    const n = describeConfig().effective.notifications || {};
+    const mode = n.runSummary || 'off';
+    if (mode === 'off' || n.notifyLevel === 'off') return;
+    const targets = notifyTargets(n);
+    if (!targets.length) return;
+    const msg = buildRunSummary({
+      services: collector.services(),
+      agg, mode, source, exitCode: code0(exitCode), durationSec,
+      titlePrefix: n.notifyTitle || 'Free Games Claimer',
+      nameFor: id => (SITE_REGISTRY.find(x => x.id === id) || {}).name,
+      serviceNames: new Set(SITE_REGISTRY.map(x => x.name)),
+    });
+    if (!msg) return;
+    execFile('apprise', [...targets, '-i', 'html', '-t', msg.title, '-b', msg.html], (err, stdout, stderr) => {
+      if (err) console.error(`[${datetime()}] run summary notification failed: ${(stderr || err.message || '').toString().split('\n')[0]}`);
+      else console.log(`[${datetime()}] Run summary sent.`);
+    });
+  } catch (e) {
+    console.error(`[${datetime()}] run summary notification failed: ${e.message}`);
+  }
+}
+const code0 = c => (typeof c === 'number' ? c : 0);
 
 async function getStatsByService() {
   const [claims, ms, ae, jb] = await Promise.all([readAllClaims(), getMsRewards(), getAliexpressData(), getJoybuyData()]);
@@ -7072,11 +7106,7 @@ function paintSettings() {
         fieldRow('notifications.matrixRoom', 'Room',
           { hint: 'Room alias (#games:example.org) or room ID (!abc123:example.org). Several rooms separated by commas. The bot account must have joined the room (invite it, then accept the invite once in a Matrix client).' }) +
         fieldRow('notifications.matrixToken', 'Access token',
-          { hint: 'Access token of the sending account (Element: Settings → Help & About → Access Token). Preferred over user + password. If set, user and password are ignored.' }) +
-        fieldRow('notifications.matrixUser', 'User',
-          { hint: 'Only needed without an access token: the localpart of the sending account (bot or @bot:example.org).' }) +
-        fieldRow('notifications.matrixPassword', 'Password',
-          { hint: 'Only needed without an access token. Use a dedicated bot account rather than your personal one.' })
+          { hint: 'Access token of the sending account (Element, logged in as that account: Settings → Help & About → Access Token). Use a dedicated bot account rather than your personal one.' })
       ) +
       settingGroup('Verbosity',
         fieldRow('notifications.notifyLevel', 'Notification level',
@@ -7087,6 +7117,13 @@ function paintSettings() {
               { value: 'off',     label: 'Off — silence all notifications' },
             ],
             hint: 'Default is All. Choose Actions Required to skip the per-run "X claimed, Y already owned" summary on uneventful runs while keeping anything that asks you to do something. Digest goes further: it buffers those per-run summaries in data/notification-digest.json and dispatches one aggregated notification per day at the hour you set below — noise-reducer for users with many active services running daily. Off silences everything globally — captchas + login errors included.' }) +
+        fieldRow('notifications.runSummary', 'Run summary',
+          { options: [
+              { value: 'off',      label: 'Off — no extra message at the end of a run' },
+              { value: 'always',   label: 'After every run — totals plus what each service claimed or failed' },
+              { value: 'activity', label: 'Only when something was claimed or failed' },
+            ],
+            hint: 'One message at the end of each claim run (scheduled or Run Now): the totals, then per service the games claimed and any failures, or "nothing new". It is sent in addition to the per-service messages and regardless of the notification level above, except Off. Env: NOTIFY_RUN_SUMMARY=always|activity.' }) +
         fieldRow('notifications.digestHour', 'Digest hour (local 0-23)',
           { hint: 'Only consulted when Notification level = Digest. Hour of the local day when the aggregated summary fires. Default 8 (breakfast). Buffer persists across container restarts, so a mid-day restart does not lose accumulated summaries. If you also want the outstanding-Alerts hint appended, the digest body pulls that count from the Alerts tab at flush time.' }) +
         fieldRow('notifications.captchaPriority', 'Captcha priority',

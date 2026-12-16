@@ -9,8 +9,8 @@ const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
 t('incomplete Matrix config gives no URL', () => {
   assert.equal(matrixAppriseUrl({}), '');
   assert.equal(matrixAppriseUrl({ matrixHomeserver: 'matrix.org', matrixRoom: '#a:matrix.org' }), '');
-  assert.equal(matrixAppriseUrl({ matrixHomeserver: 'matrix.org', matrixUser: 'bot', matrixPassword: 'x' }), '');
-  assert.equal(matrixAppriseUrl({ matrixHomeserver: 'matrix.org', matrixRoom: '#a:matrix.org', matrixUser: 'bot' }), '');
+  assert.equal(matrixAppriseUrl({ matrixHomeserver: 'matrix.org', matrixToken: 't' }), '');
+  assert.equal(matrixAppriseUrl({ matrixRoom: '#a:matrix.org', matrixToken: 't' }), '');
 });
 
 t('token login, https default, room alias encoded', () => {
@@ -19,15 +19,10 @@ t('token login, https default, room alias encoded', () => {
     'matrixs://syt_abc@matrix.example.org/%23games%3Aexample.org');
 });
 
-t('token wins over user + password', () => {
-  const u = matrixAppriseUrl({ matrixHomeserver: 'm.example', matrixRoom: '!r:m.example', matrixToken: 'tok', matrixUser: 'bot', matrixPassword: 'pw' });
-  assert.equal(u, 'matrixs://tok@m.example/!r%3Am.example');
-});
-
-t('user + password, scheme/path stripped, port kept, @user:server reduced, special chars encoded', () => {
-  const u = matrixAppriseUrl({ matrixHomeserver: 'https://matrix.example.org:8448/', matrixRoom: '#a:example.org, !b:example.org', matrixUser: '@bot:example.org', matrixPassword: 'p@ss w,rd' });
-  assert.equal(u, 'matrixs://bot:p%40ss%20w%2Crd@matrix.example.org:8448/%23a%3Aexample.org/!b%3Aexample.org');
-  assert.ok(!u.includes(','), 'no raw comma: NOTIFY is split on commas');
+t('scheme/path stripped, port kept, several rooms', () => {
+  assert.equal(
+    matrixAppriseUrl({ matrixHomeserver: 'https://matrix.example.org:8448/', matrixRoom: '#a:example.org, !b:example.org', matrixToken: 'syt_x' }),
+    'matrixs://syt_x@matrix.example.org:8448/%23a%3Aexample.org/!b%3Aexample.org');
 });
 
 t('http:// homeserver uses matrix://', () => {
