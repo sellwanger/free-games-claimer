@@ -18,9 +18,11 @@ const cases = [
   // short forms
   ['gog.js; steam.js', `node ${P}/gog.js; node ${P}/steam.js`],
   ['gog; steam', `node ${P}/gog.js; node ${P}/steam.js`],
-  ['joybuy', `node ${P}/joybuy.js`],
+  ['ubisoft', `node ${P}/ubisoft.js`],
+  // fork: removed services (REMOVED_SITE_IDS) are no runner names anymore
+  ['joybuy', 'joybuy'],
   ['node gog', `node ${P}/gog.js`],
-  ['node joybuy', `node ${P}/joybuy.js`],
+  ['node ubisoft', `node ${P}/ubisoft.js`],
   // current spelling stays put
   [`node ${P}/gog.js`, `node ${P}/gog.js`],
   [`node ${P}/joybuy.js`, `node ${P}/joybuy.js`],

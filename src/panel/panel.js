@@ -8,7 +8,8 @@ import { launchContext } from '#src/browser.js';
 import { epicImportMissingSessionReason } from '#src/epic-session.js';
 import { cfg } from '#src/config.js';
 import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH, readConfigFile, writeConfigFile, setByPath as cfgSetByPath, deleteByPath as cfgDeleteByPath } from '#src/app-config.js';
-import { SITES as SITE_REGISTRY, getLoginSitesById, getClaimScriptOrder, getLinkedActiveMap, getClaimDbFiles, getServiceRows, normalizeClaimCommand } from '#src/sites.js';
+import { notifyTargets } from '#src/notify-targets.js';
+import { SITES as SITE_REGISTRY, REMOVED_SITE_IDS, getLoginSitesById, getClaimScriptOrder, getLinkedActiveMap, getClaimDbFiles, getServiceRows, normalizeClaimCommand } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, COLLECTOR_PATTERNS as GP_COLLECTOR_PATTERNS, GP_TITLE_HINTS } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, cleanTitle as fgfCleanTitle, COLLECTOR_TITLE_PATTERNS as FGF_COLLECTOR_PATTERNS } from '#src/freegamefindings.js';
 import { WATCHER_SOURCES, SOURCE_PRIORITY, loadAllWatcherProducts } from '#src/discoveries.js';
@@ -3716,7 +3717,8 @@ async function getStatsByService() {
     const ts = datetime(c.at);
     if (!row.lastClaimAt || ts > row.lastClaimAt) row.lastClaimAt = ts;
   }
-  return Object.values(rows).map(r => ({
+  // Fork: services removed from the registry don't get a Stats row.
+  return Object.values(rows).filter(r => !REMOVED_SITE_IDS.has(r.id)).map(r => ({
     ...r,
     name: (SITES[r.id] && SITES[r.id].name) || DISCOVERY_DISPLAY_NAMES[r.id] || r.id,
   }));
@@ -7064,6 +7066,18 @@ function paintSettings() {
         fieldRow('notifications.attachScreenshots', 'Attach screenshot to failures',
           { hint: 'When a claim fails, attach the most recent .png from data/screenshots/ to the notification. Off if you prefer to keep notifications text-only (privacy or bandwidth).' })
       ) +
+      settingGroup('Matrix',
+        fieldRow('notifications.matrixHomeserver', 'Homeserver',
+          { hint: 'Your Matrix homeserver, e.g. matrix.org, https://matrix.example.org or matrix.example.org:8448. https is used unless you write http://. Leave empty to turn Matrix off.' }) +
+        fieldRow('notifications.matrixRoom', 'Room',
+          { hint: 'Room alias (#games:example.org) or room ID (!abc123:example.org). Several rooms separated by commas. The bot account must have joined the room (invite it, then accept the invite once in a Matrix client).' }) +
+        fieldRow('notifications.matrixToken', 'Access token',
+          { hint: 'Access token of the sending account (Element: Settings → Help & About → Access Token). Preferred over user + password. If set, user and password are ignored.' }) +
+        fieldRow('notifications.matrixUser', 'User',
+          { hint: 'Only needed without an access token: the localpart of the sending account (bot or @bot:example.org).' }) +
+        fieldRow('notifications.matrixPassword', 'Password',
+          { hint: 'Only needed without an access token. Use a dedicated bot account rather than your personal one.' })
+      ) +
       settingGroup('Verbosity',
         fieldRow('notifications.notifyLevel', 'Notification level',
           { options: [
@@ -10193,11 +10207,12 @@ const server = http.createServer(async (req, res) => {
       // currently in data/config.json — cfg was baked at process boot and
       // won't see post-boot edits without a restart.
       const { effective } = describeConfig();
-      const url = effective.notifications && effective.notifications.notify;
+      // NOTIFY URLs + Matrix fields (src/notify-targets.js).
+      const urls = notifyTargets(effective.notifications || {});
       const title = (effective.notifications && effective.notifications.notifyTitle) || 'Free Games Claimer';
-      if (!url) { sendJson(res, { ok: false, error: 'No NOTIFY URL configured' }, 400); return; }
+      if (!urls.length) { sendJson(res, { ok: false, error: 'No NOTIFY URL or Matrix target configured' }, 400); return; }
       const html = '<p>Test notification from Free Games Claimer panel at ' + datetime() + '.</p>';
-      const args = [url, '-i', 'html', '-t', title + ' — test', '-b', html];
+      const args = [...urls, '-i', 'html', '-t', title + ' — test', '-b', html];
       execFile('apprise', args, (err, stdout, stderr) => {
         if (err) { sendJson(res, { ok: false, error: stderr || err.message }, 500); return; }
         sendJson(res, { ok: true });

@@ -108,7 +108,14 @@ async function readMicrosoftRewardsUser(page) {
   return null;
 }
 
-export const SITES = [
+// Fork addition: services removed from this build. They are dropped from
+// the registry, so the panel (Sessions, Settings, Stats, Schedule, Run),
+// the scheduler, CLAIM_CMD resolution and the MS Rewards loop never see
+// them. Their runner files stay untouched in src/platforms/ so upstream
+// merges don't conflict; nothing starts them anymore.
+export const REMOVED_SITE_IDS = new Set(['aliexpress', 'fab', 'joybuy', 'microsoft', 'microsoft-mobile']);
+
+const ALL_SITES = [
   {
     id: 'prime-gaming',
     name: 'Prime Gaming',
@@ -977,6 +984,8 @@ export const SITES = [
     checkLogin: null,
   },
 ];
+
+export const SITES = ALL_SITES.filter(s => !REMOVED_SITE_IDS.has(s.id));
 
 export const SITES_BY_ID = Object.fromEntries(SITES.map(s => [s.id, s]));
 
