@@ -1,8 +1,16 @@
 # Changelog
 
-Release notes for [Feldorn's Free Games Claimer](README.md). Most recent at the top.
+Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
+
+## Fork changes (sellwanger) — on top of 2.13.4
+
+**New: `FGC_REGION=de` runs Prime Gaming and Epic Games on the German sites.**
+
+Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
+
+The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
 
 ## What's new in 2.13.4
 
