@@ -9,6 +9,7 @@ import { cfg } from '#src/config.js';
 import { siteVersion } from '#src/sites.js';
 import { getMobileGames } from '#src/epic-games-mobile.js';
 import { checkEpicAccountSession, resumeEpicAccountSwitcher } from '#src/epic-session.js';
+import { waitCtaOrRegionLock } from '#src/epic-region.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, resolveGamerPowerHref, unhandledPlatforms as gpUnhandled } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, unhandledPlatforms as fgfUnhandled, cleanTitle as fgfClean } from '#src/freegamefindings.js';
 
@@ -100,6 +101,51 @@ async function isCaptchaShowing(page, iframe) {
   return false;
 }
 
+// Once a captcha is on screen, a person has to see the push, open noVNC and
+// solve it — the 60s step timeout ran out before that was realistic, so a
+// solved captcha still ended as "failed to claim". `step(timeout)` is one
+// idempotent checkout step (wait for the iframe, click Add to library, the
+// success race). If it times out while a captcha was seen, it's re-run until
+// cfg.eg_captcha_wait has passed since the captcha appeared.
+const CAPTCHA_WAIT_MIN = Math.round(cfg.eg_captcha_wait / 60000);
+const isTimeoutError = e => e?.name === 'TimeoutError' || /Timeout \d+ms exceeded/i.test(String(e?.message || e));
+async function withCaptchaGrace(page, captchaAt, step) {
+  let t = cfg.timeout, announced = false;
+  for (;;) {
+    try {
+      return await step(t);
+    } catch (e) {
+      const since = captchaAt();
+      const left = since ? since + cfg.eg_captcha_wait - Date.now() : 0;
+      if (left < 1000 || page.isClosed() || !isTimeoutError(e)) throw e;
+      if (!announced) {
+        log.info(`Waiting up to ${Math.ceil(left / 1000)}s more for the captcha to be solved`);
+        announced = true;
+      }
+      t = Math.min(cfg.timeout, left);
+    }
+  }
+}
+
+// Three success signals, whichever fires first (see the comment at the main
+// claim's call site for why each exists). Shared by the main and retry path.
+function claimSuccessRace(page, timeout) {
+  return Promise.race([
+    page.getByText(RX_ORDER_SUCCESS).first().waitFor({ state: 'attached', timeout }),
+    page.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().waitFor({ state: 'visible', timeout }),
+    // Same owned-text semantics as the shared isOwnedText predicate,
+    // inlined here because waitForFunction runs in the browser context
+    // where the helper isn't reachable. Kept in sync via OWNED_TEXTS_GLOBAL.
+    page.waitForFunction(({ sel, ownedList }) => {
+      const btn = document.querySelector(sel);
+      if (!btn) return false;
+      const txt = (btn.innerText || '').trim().toLowerCase();
+      if (!txt || txt === 'loading') return false;
+      return ownedList.some(t => txt === t || txt.startsWith(t));
+    }, { sel: CTA_SELECTOR, ownedList: OWNED_TEXTS_GLOBAL }, { timeout }),
+  ]);
+}
+
 const RX_LAUNCHER_MODAL_HEADING =/final\s*step|is\s*epic\s*games\s*launcher\s*installed|Letzter\s*Schritt|Ist\s*der\s*Epic\s*Games\s*Launcher/i;
 async function dismissLauncherModal(page) {
   if (page.isClosed()) return;
@@ -147,7 +193,17 @@ try {
     const promos = el.promotions?.promotionalOffers?.[0]?.promotionalOffers || [];
     const isFree = promos.some(o => o.discountSetting?.discountPercentage === 0);
     if (!isFree) continue;
-    const slug = el.catalogNs?.mappings?.[0]?.pageSlug || el.urlSlug;
+    // Holiday mystery games (offerType OTHERS) have no catalogNs mapping and a
+    // placeholder urlSlug (holidaysale-mysterygameN-YYYY: a countdown page
+    // with no CTA, so it always "failed: CTA never loaded", #200). The real
+    // game's page is productSlug; "[]" means not revealed yet.
+    const mapped = el.catalogNs?.mappings?.[0]?.pageSlug;
+    const prod = el.productSlug && el.productSlug !== '[]' ? el.productSlug.replace(/\/home$/, '') : null;
+    const slug = mapped || prod || el.urlSlug;
+    if (slug && /^holidaysale-mysterygame/i.test(slug)) {
+      log.info(`${el.title}: mystery game not revealed yet — skipping`);
+      continue;
+    }
     if (slug) offerIdMap[decodeURIComponent(slug).toLowerCase()] = el.id;
   }
   apiFreeSlugs = Object.keys(offerIdMap);
@@ -189,6 +245,51 @@ if (cfg.debug_network) {
 }
 
 const notify_games = [];
+// Last "CTA never loaded" screenshot, attached to the run's failure
+// notification so the user can see what Epic showed instead of a button.
+let ctaFailShot = null;
+
+// When a product page never renders its purchase button, log what it did
+// show (final URL, heading, sidebar text, visible buttons) and keep a
+// screenshot. Seen only for some users and regions (h1nnak on #200: two
+// GamerPower-listed games that claim fine in the US); without this the
+// log says nothing about why. Best-effort, never throws.
+async function dumpCtaMissing(page, id) {
+  if (page.isClosed()) return null;
+  let file = null;
+  try {
+    file = screenshot('failed', `${filenamify(id)}_no-cta_${filenamify(datetime())}.png`);
+    await page.screenshot({ path: file, fullPage: false, timeout: 15000 });
+    log.info(`Screenshot: ${file}`);
+  } catch (e) {
+    log.info(`Screenshot failed: ${String(e?.message || e).split('\n')[0]}`);
+    file = null;
+  }
+  try {
+    const info = await page.evaluate((sel) => {
+      const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+      const cta = document.querySelector(sel);
+      return {
+        h1: clean(document.querySelector('h1')?.textContent).slice(0, 80),
+        cta: cta ? clean(cta.textContent).slice(0, 60) || '(empty)' : 'none',
+        sidebar: clean(document.querySelector('section[class*="_sidebar_"]')?.innerText).slice(0, 200),
+        buttons: Array.from(document.querySelectorAll('button, [role=button]'))
+          .filter(b => b.offsetParent !== null)
+          .map(b => clean(b.textContent).slice(0, 40))
+          .filter(Boolean)
+          .slice(0, 12),
+        body: clean(document.body?.innerText).slice(0, 200),
+      };
+    }, CTA_SELECTOR);
+    log.info(`Page: ${page.url()}, title "${(await page.title().catch(() => '')).slice(0, 80)}", h1 "${info.h1}"`);
+    log.info(`CTA element: ${info.cta}; sidebar: "${info.sidebar || 'none'}"`);
+    log.info(`Visible buttons (${info.buttons.length}): ${info.buttons.map(t => `"${t}"`).join(', ') || 'none'}`);
+    if (!info.sidebar) log.info(`Page text: "${info.body}"`);
+  } catch (e) {
+    log.info(`Page dump failed: ${String(e?.message || e).split('\n')[0]}`);
+  }
+  return file;
+}
 const qualityTally = newQualityTally(); // v2.12.0 (#148)
 // Epic returns each free game twice — once for PC, once for Mobile (or
 // both PC variants for a single title). We process each entry to capture
@@ -533,6 +634,8 @@ try {
   // the session died between the startup login check and the product
   // page. Remaining games would each burn a 60s timeout the same way.
   let sessionLost = false;
+  const notifyOnlyTitles = new Set(); // EG_NOTIFY_ONLY (#187)
+  if (cfg.eg_notify_only) log.info('Notify-only mode — free games are listed, not claimed');
 
   for (const url of urls) {
     if (cfg.time) console.time('claim game');
@@ -616,28 +719,35 @@ try {
     // timeout on game #4 of 4 broke the whole Epic pass. URL is
     // logged on failure so the next diagnostics submission identifies
     // which page caused it without needing a debug rerun.
-    const ctaReady = () => page.waitForFunction(
-      (sel) => {
-        const btn = document.querySelector(sel);
-        return btn && /[ei]/i.test(btn.textContent) && btn.textContent != 'Loading';
-      },
-      CTA_SELECTOR,
-      { timeout: 30000 },
-    );
+    // Resolves 'cta' when the purchase button has rendered, or 'region' when
+    // Epic shows its "unavailable for your platform or region" page instead
+    // (#200: GamerPower lists games worldwide that some regions can't get).
+    const ctaReady = () => waitCtaOrRegionLock(page, CTA_SELECTOR, 30000);
+    let ctaState;
     try {
       try {
-        await ctaReady();
+        ctaState = await ctaReady();
       } catch {
         // A product page that didn't hydrate in 30s rarely does at 60s, but
         // a fresh load usually renders within a few seconds.
         log.info(`CTA not ready after 30s for ${url} — reloading once`);
         await dismissLauncherModal(page);
         await page.reload({ waitUntil: 'commit' });
-        await ctaReady();
+        ctaState = await ctaReady();
       }
     } catch (e) {
       log.fail(`CTA button never loaded for ${url} (${e.message?.split('\n')[0] || e}) — skipping this game`);
+      const shot = await dumpCtaMissing(page, skipId);
+      if (shot) ctaFailShot = shot;
       notify_games.push({ title: skipId, url, status: 'failed: CTA never loaded' });
+      if (cfg.time) console.timeEnd('claim game');
+      continue;
+    }
+    if (ctaState === 'region') {
+      // Not stored in the claim DB (no game_id without the product page);
+      // GamerPower keeps listing it, so later runs skip it again in seconds.
+      log.skip(skipId, 'unavailable in your region');
+      notify_games.push({ title: skipId, url, status: 'unavailable-in-region' });
       if (cfg.time) console.timeEnd('claim game');
       continue;
     }
@@ -669,7 +779,8 @@ try {
     const isOwnedByButton = btnTextIndicatesOwned || btnDisabled;
 
     // click Continue if 'This game contains mature content recommended only for ages 18+'
-    if (await page.locator('button:has-text("Continue")').count() > 0) {
+    const continueBtn = page.locator('button:has-text("Continue")').first();
+    if (await continueBtn.count() > 0) {
       if (cfg.debug) console.log('  This game contains mature content recommended only for ages 18+');
       if (await page.locator('[data-testid="AgeSelect"]').count()) {
         log.warn('Got unexpected age gate — please report to https://github.com/vogler/free-games-claimer/issues/275');
@@ -680,8 +791,25 @@ try {
         await page.locator('#year_toggle').click();
         await page.locator('#year_menu li:has-text("1987")').click();
       }
-      await page.click('button:has-text("Continue")', { delay: 111 });
-      await page.waitForTimeout(2000);
+      // #180: Epic can show a gate whose Continue button stays disabled
+      // (likely a redesigned date-of-birth prompt we don't fill). The old
+      // unbounded click waited 60s and threw out of the loop, killing the
+      // whole Epic run on the same game every day. Bounded click; on
+      // failure, screenshot + mark this game failed and move on.
+      try {
+        await continueBtn.click({ delay: 111, timeout: 15000 });
+        await page.waitForTimeout(2000);
+      } catch (e) {
+        if (page.isClosed()) throw e;
+        const gateTitle = await page.locator('h1').first().innerText({ timeout: 3000 }).catch(() => skipId);
+        const p = screenshot('failed', `${skipId}_gate_${filenamify(datetime())}.png`);
+        await page.screenshot({ path: p, fullPage: false }).catch(() => { });
+        const disabled = await continueBtn.isDisabled().catch(() => false);
+        log.fail(`${gateTitle} — Epic's "Continue" gate ${disabled ? 'stayed disabled' : 'could not be clicked'} — skipping this game (screenshot: ${p})`);
+        notify_games.push({ title: gateTitle, url, status: 'failed: blocked by Epic age/content gate' });
+        if (cfg.time) console.timeEnd('claim game');
+        continue;
+      }
     }
 
     let title;
@@ -767,14 +895,33 @@ try {
           continue;
         }
       }
+      // v2.12.36 (#187): notify-only mode. Stops before the Get click, so
+      // no checkout iframe and no captcha. DB status is left unset so the
+      // next run re-checks the page: once the user claims it by hand the
+      // button reads "In Library" and the game drops to 'existed'.
+      if (cfg.eg_notify_only) {
+        if (!loggedTitles.has(title)) {
+          log.game(title, 'free now (notify only, not claimed)');
+          loggedTitles.add(title);
+          notifyOnlyTitles.add(title);
+          notify_game.status = 'action';
+          notify_game.title = `Free now: ${title}`;
+        } else {
+          notify_games.splice(notify_games.indexOf(notify_game), 1);
+          dedupedVariants++;
+        }
+        if (cfg.time) console.timeEnd('claim game');
+        continue;
+      }
       log.game(title, `claiming (${btnText})`);
-      let captchaDetected = false;
+      let captchaDetected = false, captchaAt = null;
       // One handler for every captcha signal (checkout-iframe watcher below
       // + the frame-agnostic poll) so the warn/push fires once per game.
       const onCaptcha = async () => {
         if (captchaDetected) return;
         captchaDetected = true;
-        log.warn('Got hCaptcha challenge — solve in browser or get a new IP address');
+        captchaAt = Date.now();
+        log.warn(`Got hCaptcha challenge — solve it in the browser within ${CAPTCHA_WAIT_MIN} min, or get a new IP address`);
         // Include the panel deep-link (?focus=captcha auto-opens the
         // browser view on the active service) so tapping the push
         // takes the user straight to where they need to be. Game link
@@ -783,7 +930,7 @@ try {
         // high so it punches through DnD — captchas have minutes
         // before the iframe times out).
         const panelLink = cfg.public_url ? `${cfg.public_url}/?focus=captcha` : '';
-        const body = `epic-games: got captcha challenge for ${title} — solve now${panelLink ? '<br>' + panelLink : ''}<br>Game: ${url}`;
+        const body = `epic-games: got captcha challenge for ${title} — solve within ${CAPTCHA_WAIT_MIN} min${panelLink ? '<br>' + panelLink : ''}<br>Game: ${url}`;
         await notify(body, { priority: cfg.captcha_notify_priority || 'high', kind: 'action' });
       };
       let claimSettled = false;
@@ -825,7 +972,9 @@ try {
       let iframe;
       try {
         // it then creates an iframe for the purchase
-        await page.waitForSelector(CHECKOUT_IFRAME); // TODO needed?
+        // Captcha grace (withCaptchaGrace): the pre-checkout "One more step"
+        // wall holds this wait until it's solved.
+        await withCaptchaGrace(page, () => captchaAt, t => page.waitForSelector(CHECKOUT_IFRAME, { timeout: t }));
         iframe = page.frameLocator(CHECKOUT_IFRAME).first();
         // skip game if unavailable in region, https://github.com/vogler/free-games-claimer/issues/46 TODO check games for account's region
         if (await iframe.locator(':has-text("unavailable in your region")').count() > 0) {
@@ -866,7 +1015,7 @@ try {
         // Locale variants added for Steggl's #141 followup — German
         // (Zur Bibliothek hinzufügen / Bestellung abschließen / Jetzt kaufen).
         // Extend RX_ADD_LIBRARY at the top of this block for other locales.
-        await iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first().click({ delay: 11 });
+        await withCaptchaGrace(page, () => captchaAt, t => iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first().click({ delay: 11, timeout: t }));
 
         // I Agree button is only shown for EU accounts! https://github.com/vogler/free-games-claimer/pull/7#issuecomment-1038964872
         const btnAgree = iframe.locator('button').filter({ hasText: RX_ACCEPT });
@@ -903,20 +1052,7 @@ try {
         // Success signal is now text-only via the locale-portable regexes:
         // modal-copy match OR CTA text transitioning to a known "owned"
         // string. Both are only true AFTER Epic confirms the purchase.
-        await Promise.race([
-          page.getByText(RX_ORDER_SUCCESS).first().waitFor({ state: 'attached' }),
-          page.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().waitFor({ state: 'visible' }),
-          // Same owned-text semantics as the shared isOwnedText predicate,
-          // inlined here because waitForFunction runs in the browser context
-          // where the helper isn't reachable. Kept in sync via OWNED_TEXTS_GLOBAL.
-          page.waitForFunction(({ sel, ownedList }) => {
-            const btn = document.querySelector(sel);
-            if (!btn) return false;
-            const txt = (btn.innerText || '').trim().toLowerCase();
-            if (!txt || txt === 'loading') return false;
-            return ownedList.some(t => txt === t || txt.startsWith(t));
-          }, { sel: CTA_SELECTOR, ownedList: OWNED_TEXTS_GLOBAL }, { timeout: cfg.timeout }),
-        ]);
+        await withCaptchaGrace(page, () => captchaAt, t => claimSuccessRace(page, t));
         db.data[user][game_id].status = 'claimed';
         db.data[user][game_id].time = datetime(); // claimed time overwrites failed/dryrun time
         log.ok(`${title} — claimed!`);
@@ -970,15 +1106,12 @@ try {
           log.fail(`${title} — failed to claim`);
           const p = screenshot('failed', `${game_id}_${filenamify(datetime())}.png`);
           // Diagnostic screenshot is best-effort — a crashed renderer
-          // (common on arm64, per marlonqpa's #107) shouldn't cascade a
-          // claim failure into a whole-run failure. Recoverable-family
-          // errors log a warn and move on; other errors still rethrow.
-          try {
-            await page.screenshot({ path: p, fullPage: true });
-          } catch (e) {
-            if (!isRecoverableEpicPageError(e)) throw e;
+          // (arm64, #107) or a capture that times out behind an unsolved
+          // captcha (#183, which then ended the whole Epic run) must not
+          // turn one failed claim into a failed run. Bounded to 15s.
+          await page.screenshot({ path: p, fullPage: true, timeout: 15000 }).catch(e => {
             log.warn(`page.screenshot failed for ${title} (${String(e.message || e).split('\n')[0]}) — skipping capture`);
-          }
+          });
           db.data[user][game_id].status = 'failed';
           if (/epicgames\.com\/id\/login/.test(page.url())
             || await page.locator('egs-navigation').getAttribute('isloggedin', { timeout: 3000 }).catch(() => null) === 'false') {
@@ -1009,14 +1142,10 @@ try {
 
       const p = screenshot(`${game_id}.png`);
       if (!existsSync(p)) {
-        // Same defensive shape as the failure-screenshot above — a
-        // recoverable renderer crash here shouldn't fail the run.
-        try {
-          await page.screenshot({ path: p, fullPage: false }); // fullPage is quite long...
-        } catch (e) {
-          if (!isRecoverableEpicPageError(e)) throw e;
+        // Same best-effort shape as the failure-screenshot above.
+        await page.screenshot({ path: p, fullPage: false, timeout: 15000 }).catch(e => { // fullPage is quite long...
           log.warn(`page.screenshot failed for ${game_id} (${String(e.message || e).split('\n')[0]}) — skipping capture`);
-        }
+        });
       }
     }
     if (cfg.time) console.timeEnd('claim game');
@@ -1031,7 +1160,7 @@ try {
     await page.waitForTimeout(60000);
     for (const retry of captchaRetries) {
       log.info(`Retrying ${retry.title}...`);
-      let retrySettled = true, retryCaptcha = false;
+      let retrySettled = true, retryCaptcha = false, retryCaptchaAt = null;
       try {
         await page.goto(retry.url, { waitUntil: 'commit' }); // same reasoning as the main loop (#151)
         await page.waitForFunction(
@@ -1074,9 +1203,10 @@ try {
           while (!retrySettled && !page.isClosed()) {
             if (await isCaptchaShowing(page)) {
               retryCaptcha = true;
-              log.warn(`Got hCaptcha challenge on retry of ${retry.title} — solve in browser`);
+              retryCaptchaAt = Date.now();
+              log.warn(`Got hCaptcha challenge on retry of ${retry.title} — solve it in the browser within ${CAPTCHA_WAIT_MIN} min`);
               const panelLink = cfg.public_url ? `${cfg.public_url}/?focus=captcha` : '';
-              await notify(`epic-games: got captcha challenge on retry for ${retry.title} — solve now${panelLink ? '<br>' + panelLink : ''}<br>Game: ${retry.url}`, { priority: cfg.captcha_notify_priority || 'high', kind: 'action' }).catch(() => { });
+              await notify(`epic-games: got captcha challenge on retry for ${retry.title} — solve within ${CAPTCHA_WAIT_MIN} min${panelLink ? '<br>' + panelLink : ''}<br>Game: ${retry.url}`, { priority: cfg.captcha_notify_priority || 'high', kind: 'action' }).catch(() => { });
               break;
             }
             await new Promise(r => setTimeout(r, 2000));
@@ -1084,7 +1214,7 @@ try {
         })().catch(() => { });
         page.locator('button').filter({ hasText: RX_CONTINUE }).first().click({ timeout: 10000 }).catch(_ => { });
         page.locator('button').filter({ hasText: RX_YES_BUY_NOW }).first().click({ timeout: 10000 }).catch(_ => { });
-        await page.waitForSelector(CHECKOUT_IFRAME);
+        await withCaptchaGrace(page, () => retryCaptchaAt, t => page.waitForSelector(CHECKOUT_IFRAME, { timeout: t }));
         const iframe = page.frameLocator(CHECKOUT_IFRAME).first();
         const btnAgree = iframe.locator('button').filter({ hasText: RX_ACCEPT });
         btnAgree.waitFor(SIDE_WAIT).then(() => btnAgree.first().click({ timeout: 5000 })).catch(_ => { });
@@ -1094,7 +1224,7 @@ try {
         // longer matched. Accept either text so we stay resilient if Epic
         // flips back or surfaces "Place Order" in some regions/flows.
         // Same locale-portable matcher as the main path (#141).
-        await iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first().click({ delay: 11 });
+        await withCaptchaGrace(page, () => retryCaptchaAt, t => iframe.locator('button').filter({ hasText: RX_ADD_LIBRARY }).filter({ hasNot: iframe.locator('.payment-loading--loading') }).first().click({ delay: 11, timeout: t }));
         // Same three-signal race as the main claim path above — see the
         // fuller comment there. Modal-text + popup-buttons + CTA-flip,
         // whichever fires first wins.
@@ -1111,20 +1241,7 @@ try {
         // Success signal is now text-only via the locale-portable regexes:
         // modal-copy match OR CTA text transitioning to a known "owned"
         // string. Both are only true AFTER Epic confirms the purchase.
-        await Promise.race([
-          page.getByText(RX_ORDER_SUCCESS).first().waitFor({ state: 'attached' }),
-          page.locator('button').filter({ hasText: new RegExp(RX_CONTINUE_BROWSING.source + '|' + RX_DOWNLOAD_LAUNCHER.source, 'i') }).first().waitFor({ state: 'visible' }),
-          // Same owned-text semantics as the shared isOwnedText predicate,
-          // inlined here because waitForFunction runs in the browser context
-          // where the helper isn't reachable. Kept in sync via OWNED_TEXTS_GLOBAL.
-          page.waitForFunction(({ sel, ownedList }) => {
-            const btn = document.querySelector(sel);
-            if (!btn) return false;
-            const txt = (btn.innerText || '').trim().toLowerCase();
-            if (!txt || txt === 'loading') return false;
-            return ownedList.some(t => txt === t || txt.startsWith(t));
-          }, { sel: CTA_SELECTOR, ownedList: OWNED_TEXTS_GLOBAL }, { timeout: cfg.timeout }),
-        ]);
+        await withCaptchaGrace(page, () => retryCaptchaAt, t => claimSuccessRace(page, t));
         const game_id = page.url().split('/').pop();
         db.data[user][game_id] ||= { title: retry.title, url: retry.url };
         db.data[user][game_id].status = 'claimed';
@@ -1188,7 +1305,7 @@ try {
   log.summary({
     siteId: 'epic-games',
     claimed: uniqueByTitle('claimed'),
-    skipped: uniqueByTitle('skipped'),
+    skipped: uniqueByTitle('skipped') + uniqueByTitle('unavailable-in-region') + notifyOnlyTitles.size,
     display: 'alreadyOwned',
     alreadyOwned: uniqueByTitle('existed'),
     failed: uniqueByTitle('failed'),
@@ -1208,7 +1325,8 @@ try {
     // failures and capture-required entries promote it back to 'action'
     // so xh43k's "actions only" mode still surfaces them. (#31)
     const hasActionable = notify_games.some(g => g.status === 'failed' || g.status === 'action');
-    await notify(`epic-games (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary' });
+    const attach = ctaFailShot && cfg.notify_attach_screenshots !== false ? { screenshot: ctaFailShot } : {};
+    await notify(`epic-games (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary', ...attach });
   }
 }
 if (cfg.debug) writeFileSync(path.resolve(cfg.dir.browser, 'cookies.json'), JSON.stringify(await context.cookies()));

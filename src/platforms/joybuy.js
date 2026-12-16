@@ -2,14 +2,58 @@
 // services.joybuy.active === true (Settings → Per-service → Joybuy).
 // If you run it standalone on the CLI, it always executes; the activation
 // gate lives in src/panel/panel.js.
-import { datetime, prompt, jsonDb, awaitUserCaptchaSolve, getOrCreateFingerprint, log, notify } from '#src/util.js';
-import { launchContext } from '#src/browser.js';
+import { datetime, prompt, jsonDb, awaitUserCaptchaSolve, getOrCreateFingerprint, isNetworkErrorMessage, log, notify, resolve, filenamify } from '#src/util.js';
+import { mkdirSync } from 'node:fs';
+import { launchContext, gotoWithRetry } from '#src/browser.js';
 import { cfg } from '#src/config.js';
 import { siteVersion } from '#src/sites.js';
 import { FingerprintInjector } from 'fingerprint-injector';
 import { FingerprintGenerator } from 'fingerprint-generator';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Daily check-in button, both Joybuy layouts: the original DailyCheckin card
+// and the CheckInCard / CalenderCard redesign (late Nov 2026, #192) whose
+// button reads "Pointer". Don't add a bare `[class*="CheckInCard"] button`:
+// the card also holds the "Me rappeler" reminder toggle, which comes first.
+export const CHECKIN_BTN_SEL = [
+  'button[data-exp*="Daily_checkin_btn"]',
+  '[class*="DailyCheckin_checkinBtn"]',
+  'div[class*="DailyCheckin"] button',
+  '[class*="CalenderCard_checkinBtn"]',
+  '[class*="CalendarCard_checkinBtn"]',
+  '[class*="CheckInCard"] button:has-text("Pointer")',
+].join(', ');
+// Plain-CSS subset for document.querySelector (no :has-text).
+export const CHECKIN_BTN_CSS = 'button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="CalenderCard_checkinBtn"], [class*="CalendarCard_checkinBtn"]';
+// Button text meaning "already checked in today" (fr). "Pointer" (check in)
+// must not match, "Pointé" (checked in) must.
+export const SIGNED_TEXT_RX = /demain|déjà|revenir|revenez|\bpointé/i;
+// Whole-card text check for the redesigned page, where "Revenez demain pour
+// plus de récompenses" can sit outside the button. Exact phrases only: the
+// card may also show tomorrow's reward ("Demain …") while today is still
+// claimable, so SIGNED_TEXT_RX's bare "demain" must not be used on card text.
+// No trailing \b after "pointé": JS \b is ASCII-only, so it never matches after é.
+export const CARD_SIGNED_RX = /\brevenez demain\b|\bdéjà pointé|\balready checked in\b/i;
+
+// A container-wide DNS outage (net::ERR_NAME_NOT_RESOLVED on every host,
+// 2026-12-15 18:00 run) failed the whole Joybuy script at the first goto.
+// Recoverable navigation errors get one delayed retry so a transient blip
+// doesn't kill the run — same policy as EPIC_NAV / GOG_NAV, but only the
+// transport family: a genuine DOM/login error must throw at once so real
+// bugs aren't masked. Modelled on epic-games.js#isRecoverableEpicPageError.
+const isRecoverableJoybuyNavError = err => {
+  const msg = String(err?.message || err);
+  return (/Target (page, context or browser|page|context|browser) has been closed/i).test(msg)
+    || (/Target crashed/i).test(msg)
+    || (/interrupted by another navigation/i).test(msg)
+    || (/net::ERR_/i).test(msg)
+    || isNetworkErrorMessage(msg);
+};
+
+// Retry policy shared by this site's top-level navigations (auth + coins).
+// Joybuy is a single-page portal, so both gotos get the same treatment.
+const JOYBUY_NAV = { attempts: 2, backoffMs: 30000, isRecoverable: isRecoverableJoybuyNavError, siteId: 'joybuy' };
 
 /**
  * Robust HTML / Next.js SSR hydration parser for Joybuy JoyPoints portal.
@@ -304,7 +348,7 @@ if (isDirectRun) {
 
     for (let attempt = 0; attempt <= MAX_RELOADS; attempt++) {
       if (attempt === 0) {
-        await page.goto(url, { waitUntil: 'domcontentloaded' });
+        await gotoWithRetry(page, url, JOYBUY_NAV);
       } else {
         log.info(`Page stuck loading; reloading (attempt ${attempt}/${MAX_RELOADS})`);
         await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -317,7 +361,7 @@ if (isDirectRun) {
         break;
       }
 
-      const pageState = await page.evaluate(() => {
+      const pageState = await page.evaluate(CHECKIN_BTN_CSS => {
         const streamId = document.querySelector('meta[name="stream-page-id"]')?.getAttribute('content');
         const title = document.title || '';
         const hasPasswordInput = !!document.querySelector('input[type="password"]');
@@ -326,7 +370,7 @@ if (isDirectRun) {
                             streamId === 'Login' ||
                             hasPasswordInput;
 
-        const hasDailyBtn = !!document.querySelector('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="DailyCheckin"] button');
+        const hasDailyBtn = !!document.querySelector(CHECKIN_BTN_CSS + ', [class*="DailyCheckin"] button');
         const hasCheckedContent = !!document.querySelector('[class*="DailyCheckin_checkedContent"], [class*="checkedContent"]');
         const hasPointsValue = !!document.querySelector('[class*="pointsValue"], [class*="pointsUnit"]');
 
@@ -341,7 +385,7 @@ if (isDirectRun) {
         }
 
         return { isLoginPage, hasDailyBtn, hasCheckedContent, hasPointsValue, checkInState };
-      }).catch(() => null);
+      }, CHECKIN_BTN_CSS).catch(() => null);
 
       if (pageState?.isLoginPage) {
         alreadyLoggedIn = false;
@@ -360,7 +404,7 @@ if (isDirectRun) {
       }
 
       const loginLocator = page.locator('input[type="password"], a[href*="/login"], a[href*="/signin"], button:has-text("Se connecter"), button:has-text("Connectez-vous")');
-      const authLocator = page.locator('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="DailyCheckin_checkedContent"], [class*="pointsValue"], [class*="pointsUnit"]');
+      const authLocator = page.locator(CHECKIN_BTN_SEL + ', [class*="DailyCheckin_checkedContent"], [class*="pointsValue"], [class*="pointsUnit"]');
 
       const which = await Promise.any([
         loginLocator.first().waitFor({ state: 'visible', timeout: QUICK_WAIT_MS }).then(() => 'login'),
@@ -393,15 +437,29 @@ if (isDirectRun) {
         );
       }
 
-      const emailInput = page.locator('input[type="email"], input[name*="email" i], input[placeholder*="email" i], input[id*="email" i]').first();
+      // Joybuy's redesigned login (stream-page-id=NewLogin) has no email input —
+      // just a single text field labelled "E-mail/Téléphone". Fill it, then click
+      // "Continuer" to advance to the password step. The locator click does not
+      // trigger the SPA transition; a native click via page.evaluate does.
+      const emailInput = page.locator('input[placeholder*="mail" i], input[placeholder*="téléphone" i], input[type="email"], input[name*="email" i], input[id*="email" i]').first();
       if (await emailInput.isVisible({ timeout: 5000 }).catch(() => false)) {
         await emailInput.fill(email);
         await emailInput.blur();
-      }
-
-      const nextBtn = page.locator('button:has-text("Continuer"), button:has-text("Suivant"), button:has-text("Next"), button:has-text("Continue")').first();
-      if (await nextBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await nextBtn.click({ force: true });
+        // Click "Continuer" via a native click so the SPA actually advances.
+        const advanced = await page.evaluate(() => {
+          const btns = Array.from(document.querySelectorAll('button'));
+          // Whole-label match on a visible button, so "Continuer avec Google" and
+          // other social-login buttons can never be picked by mistake.
+          const b = btns.find(x => x.offsetParent !== null && (/^(continuer|suivant|next|continue)$/i).test((x.innerText || '').trim()));
+          if (!b) return false;
+          b.click();
+          return true;
+        }).catch(() => false);
+        if (!advanced) {
+          const nextBtn = page.locator('button:has-text("Continuer"), button:has-text("Suivant"), button:has-text("Next"), button:has-text("Continue")').first();
+          if (await nextBtn.isVisible({ timeout: 2000 }).catch(() => false)) await nextBtn.click({ force: true });
+        }
+        await page.waitForTimeout(1500);
       }
 
       const password = cfg.joybuy_password || cfg.password || await prompt({ type: 'password', message: 'Enter Joybuy password' });
@@ -409,9 +467,17 @@ if (isDirectRun) {
         const pwdInput = page.locator('input[type="password"]').first();
         if (await pwdInput.isVisible({ timeout: 5000 }).catch(() => false)) {
           await pwdInput.fill(password);
-          const submitBtn = page.locator('button:has-text("Se connecter"), button:has-text("Sign in"), button:has-text("Log in"), button[type="submit"]').first();
-          if (await submitBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await submitBtn.click({ force: true });
+          // Native click so the SPA submits.
+          const submitted = await page.evaluate(() => {
+            const btns = Array.from(document.querySelectorAll('button'));
+            const b = btns.find(x => x.offsetParent !== null && (/^(se connecter|sign in|log in)$/i).test((x.innerText || '').trim()));
+            if (!b) return false;
+            b.click();
+            return true;
+          }).catch(() => false);
+          if (!submitted) {
+            const submitBtn = page.locator('button:has-text("Se connecter"), button:has-text("Sign in"), button:has-text("Log in"), button[type="submit"]').first();
+            if (await submitBtn.isVisible({ timeout: 2000 }).catch(() => false)) await submitBtn.click({ force: true });
           }
         }
       }
@@ -436,12 +502,51 @@ if (isDirectRun) {
       }
 
       if (!page.url().includes('joypoints')) {
-        await page.goto(url, { waitUntil: 'domcontentloaded' });
+        await gotoWithRetry(page, url, JOYBUY_NAV);
       }
 
       context.setDefaultTimeout(cfg.debug ? 0 : cfg.timeout);
-      log.ok('Logged in to Joybuy!');
+      // Only report success once we actually landed on the JoyPoints page; the
+      // old code logged this unconditionally, hiding a failed login behind a
+      // false "Logged in!" (the unknown-state dump then followed anyway).
+      if (page.url().includes('joypoints')) {
+        log.ok('Logged in to Joybuy!');
+      } else {
+        log.warn('Joybuy login may not have completed — not on the JoyPoints page yet.');
+      }
     }
+  };
+
+  let failureScreenshot = null;
+  const dumpUnknownState = async ({ checkInState, parsed, isBtnVisible, currentBtnText, hasCheckedContent }) => {
+    try {
+      const dir = resolve(cfg.dir.screenshots, 'joybuy');
+      if (dir) {
+        mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `state-unknown_${filenamify(datetime())}.png`);
+        await page.screenshot({ path: file, fullPage: true, timeout: 15000 });
+        failureScreenshot = file;
+        log.info(`Screenshot: ${file}`);
+      }
+    } catch (e) {
+      log.info(`Screenshot failed: ${String(e?.message || e).split('\n')[0]}`);
+    }
+    let host = '';
+    try { host = new URL(page.url()).host; } catch {}
+    log.info(`Page: ${host || 'unknown'}, title "${(await page.title().catch(() => '')).slice(0, 80)}"`);
+    log.info(`State: checkInState=${checkInState ?? 'none'} (SSR ${parsed?.checkInState ?? 'none'}), buttonText="${(parsed?.buttonText || '').slice(0, 80)}", button visible=${isBtnVisible} "${String(currentBtnText || '').slice(0, 80)}", checked marker=${hasCheckedContent}`);
+    const buttons = await page.evaluate(() => Array.from(document.querySelectorAll('button, [role=button]'))
+      .filter(b => b.offsetParent !== null)
+      .map(b => (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60))
+      .filter(Boolean)
+      .slice(0, 12)).catch(() => []);
+    log.info(`Visible buttons (${buttons.length}): ${buttons.map(t => `"${t}"`).join(', ') || 'none'}`);
+    const checkinClasses = await page.evaluate(() => Array.from(new Set(
+      Array.from(document.querySelectorAll('[class*="heck"]'))
+        .flatMap(el => String(el.className || '').split(/\s+/))
+        .filter(c => /check/i.test(c))
+    )).slice(0, 15)).catch(() => []);
+    log.info(`Check-in classes: ${checkinClasses.join(' ') || 'none'}`);
   };
 
   const coins = async () => {
@@ -464,48 +569,90 @@ if (isDirectRun) {
     if (parsed.checkInState != null) checkInState = parsed.checkInState;
     if (parsed.buttonText) buttonText = parsed.buttonText;
 
-    // 2. Locate the specific daily check-in button
+    // 2. Locate the specific daily check-in button (old DailyCheckin card or
+    // the CheckInCard redesign, see CHECKIN_BTN_SEL)
     const checkInBtn = page.locator([
-      'button[data-exp*="Daily_checkin_btn"]',
-      'button[class*="DailyCheckin_checkinBtn"]',
-      '[class*="DailyCheckin_checkinBtn"] button',
-      'div[class*="DailyCheckin"] button',
+      CHECKIN_BTN_SEL,
       'button:has-text("connexion")',
       'button:has-text("Pointage")',
     ].join(', ')).first();
 
-    let isBtnVisible = false;
-    let currentBtnText = buttonText || '';
+    // Live DOM reads of the button + balance. The redesign carries no
+    // checkInState / buttonText in the page source, so these are the only
+    // signals it gives. `disabled` is read PRE-click (state signal) or after a
+    // reload (fresh render), never in a post-click race.
+    const readBtn = async () => {
+      const visible = await checkInBtn.isVisible({ timeout: 5000 }).catch(() => false);
+      if (!visible) return { visible: false, text: '', disabled: false };
+      const info = await checkInBtn.evaluate(el => {
+        const b = el.matches('button') ? el : (el.querySelector('button') || el);
+        return {
+          text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
+          disabled: !!(b.disabled || b.getAttribute('aria-disabled') === 'true' || /disabled/i.test(String(b.className || ''))),
+        };
+      }).catch(() => ({ text: '', disabled: false }));
+      return { visible: true, ...info };
+    };
+    const readDomPoints = () => page.evaluate(() => {
+      const el = document.querySelector('[class*="pointsValue"]');
+      const num = el ? el.textContent.replace(/[^0-9]/g, '') : '';
+      return num ? Number(num) : null;
+    }).catch(() => null);
 
-    try {
-      isBtnVisible = await checkInBtn.isVisible({ timeout: 5000 }).catch(() => false);
-      if (isBtnVisible) {
-        const domText = (await checkInBtn.textContent().catch(() => '')) || '';
-        if (domText.trim()) currentBtnText = domText.trim();
+    let btn = await readBtn();
+    // The button can render disabled until React hydration finishes.
+    if (btn.visible && btn.disabled) {
+      await page.waitForTimeout(4000);
+      btn = await readBtn();
+    }
+    const isBtnVisible = btn.visible;
+    let currentBtnText = btn.text || buttonText || '';
+
+    if (balanceBefore == null) {
+      const domPts = await readDomPoints();
+      if (domPts != null) {
+        balanceBefore = domPts;
+        if (userPointsNum == null) userPointsNum = domPts;
       }
-    } catch {}
+    }
 
     // Check if the checkmark icon is rendered inside the button (rendered only when SIGNED)
     const hasCheckedContent = await page.locator('[class*="DailyCheckin_checkedContent"], [class*="checkedContent"]').first().isVisible({ timeout: 500 }).catch(() => false);
-    const hasTomorrowText = /demain/i.test(currentBtnText) || /déjà|revenir/i.test(currentBtnText);
+    // The redesigned page can render "Revenez demain pour plus de récompenses"
+    // (already checked in) on a non-button element when the check-in button is
+    // absent. Scan the check-in card's text so that state is recognised without
+    // a visible button. Card only, never the whole page: a false "signed" here
+    // silently skips the day's check-in. (Ported from #206, Blackbol.)
+    const cardText = await page.locator('[class*="CheckInCard"], [class*="CalenderCard"], [class*="DailyCheckin"]').first()
+      .textContent({ timeout: 1000 }).catch(() => '');
+    const cardSignedText = CARD_SIGNED_RX.test(String(cardText || '').replace(/\s+/g, ' '));
+    const hasTomorrowText = SIGNED_TEXT_RX.test(currentBtnText) || cardSignedText;
     const isSignedState = checkInState === 5 || parsed.isAlreadyDone;
+    // Only trusted when the page gives no checkInState (redesign); the old
+    // layout's state 1 means claimable even if the button renders disabled.
+    const btnDisabled = isBtnVisible && btn.disabled && checkInState == null && !parsed.isClaimable;
 
-    // A run is already signed if SSR state is SIGNED (5), button text says "Demain...", or checkmark icon is present
-    const alreadySigned = isSignedState || hasTomorrowText || hasCheckedContent;
+    // Already signed if SSR state is SIGNED (5), button text says "Demain..." /
+    // "Pointé", the checkmark icon is present, or the button stays disabled.
+    const alreadySigned = isSignedState || hasTomorrowText || hasCheckedContent || btnDisabled;
 
     if (alreadySigned) {
       collected = false;
-      log.info(`Already checked in today! (${currentBtnText || 'Already checked in'})`);
+      log.info(`Already checked in today! (${currentBtnText || 'Already checked in'}${btnDisabled && !hasTomorrowText ? ', button disabled' : ''})`);
     } else if (isBtnVisible || checkInState === 1 || parsed.isClaimable) {
       log.info(`Found claimable check-in button (${currentBtnText || 'Daily check-in'}), clicking...`);
+      const textBefore = currentBtnText;
 
-      // Allow React hydration to complete if button is temporarily disabled on initial render
-      try {
-        await page.waitForFunction(() => {
-          const btn = document.querySelector('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"]');
-          return btn && !btn.disabled && !btn.hasAttribute('disabled');
-        }, { timeout: 4000 });
-      } catch {}
+      // Record check-in-looking API calls so an unconfirmed click shows which
+      // endpoint the redesigned page uses.
+      const checkinCalls = [];
+      const onCheckinResponse = res => {
+        const u = res.url();
+        if (/check_?in|sign/i.test(u) && !/\.(js|css|png|jpe?g|svg|webp|woff2?)(\?|$)/i.test(u)) {
+          try { const x = new URL(u); checkinCalls.push(`${x.host}${x.pathname}${x.searchParams.get('functionId') ? '?functionId=' + x.searchParams.get('functionId') : ''} ${res.status()}`); } catch {}
+        }
+      };
+      page.on('response', onCheckinResponse);
 
       const checkinResponsePromise = page.waitForResponse(
         res => res.url().includes('user_mission_daily_checkin') && res.status() === 200,
@@ -531,6 +678,7 @@ if (isDirectRun) {
       log.info('Refreshing page to update balance & streak counters...');
       // Small pause to allow backend database to commit the check-in transaction
       await page.waitForTimeout(2000);
+      page.off('response', onCheckinResponse);
 
       // Reload page to obtain fresh SSR state (updated points, streak counters, tomorrow reward)
       try {
@@ -545,6 +693,10 @@ if (isDirectRun) {
       pageHtml = await page.content().catch(() => '');
       parsed = parseJoybuyHtml(pageHtml);
       if (parsed.userPointsNum != null) userPointsNum = parsed.userPointsNum;
+      else {
+        const domPts = await readDomPoints();
+        if (domPts != null) userPointsNum = domPts;
+      }
       if (parsed.totalEuro) totalEuro = parsed.totalEuro;
       if (parsed.streakDays != null) streakDays = parsed.streakDays;
       if (parsed.streak7) streak7 = parsed.streak7;
@@ -554,12 +706,30 @@ if (isDirectRun) {
         collected = true;
       }
 
-      // Check-in success must be confirmed by API response or signed state after reload
-      if (!collected && parsed.checkInState !== 5 && !parsed.isAlreadyDone) {
+      // Redesigned page: confirm from the balance or the re-rendered button.
+      if (!collected) {
+        const after = await readBtn();
+        const balanceUp = typeof balanceBefore === 'number' && typeof userPointsNum === 'number' && userPointsNum > balanceBefore;
+        const btnChanged = after.visible && (after.disabled || SIGNED_TEXT_RX.test(after.text) || (!!textBefore && !!after.text && after.text !== textBefore));
+        if (balanceUp || btnChanged) {
+          collected = true;
+          log.ok(`Check-in confirmed by ${balanceUp ? `balance ${balanceBefore} → ${userPointsNum}` : `button now "${after.text}"${after.disabled ? ' (disabled)' : ''}`}`);
+        }
+      }
+
+      // Check-in success must be confirmed by API response, signed state, balance or button change after reload
+      if (!collected) {
+        log.info(`Check-in API calls seen: ${checkinCalls.slice(0, 6).join(', ') || 'none'}`);
+        await dumpUnknownState({ checkInState, parsed, isBtnVisible, currentBtnText, hasCheckedContent });
         throw new Error('Joybuy daily check-in was not confirmed after clicking check-in button (API did not return success and reloaded page is not in signed state)');
       }
       log.ok('Joybuy daily check-in confirmed!');
     } else {
+      // Log what the page actually showed BEFORE throwing, so the panel's
+      // diagnostic capture (25 lines of pre-context) carries it into the
+      // GitHub report, and keep a screenshot for the failure notification.
+      // The detection above was built against joybuy.fr only (#192/#193).
+      await dumpUnknownState({ checkInState, parsed, isBtnVisible, currentBtnText, hasCheckedContent });
       throw new Error('Joybuy check-in state could not be determined: neither claimable button nor signed state found');
     }
 
@@ -608,14 +778,14 @@ if (isDirectRun) {
     // DOM fallback for tomorrow reward if missing
     if (tomorrowPoints == null) {
       try {
-        const domTmrw = await page.evaluate(() => {
-          const btn = document.querySelector('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"]');
+        const domTmrw = await page.evaluate(CHECKIN_BTN_CSS => {
+          const btn = document.querySelector(CHECKIN_BTN_CSS);
           if (btn) {
             const m = btn.textContent.match(/Demain.*?\+\s*(\d+)/i);
             if (m) return Number(m[1]);
           }
           return null;
-        });
+        }, CHECKIN_BTN_CSS);
         if (domTmrw != null) tomorrowPoints = domTmrw;
       } catch {}
     }
@@ -690,7 +860,7 @@ if (isDirectRun) {
     process.exitCode ||= 1;
     log.exception(error);
     const msg = error && error.message ? error.message.split('\n')[0] : String(error);
-    await notify(`Joybuy failed: ${msg}`, { kind: 'error' }).catch(() => {});
+    await notify(`Joybuy failed: ${msg}`, { kind: 'error', ...(failureScreenshot ? { screenshot: failureScreenshot } : {}) }).catch(() => {});
   }
 
   await recordRun();

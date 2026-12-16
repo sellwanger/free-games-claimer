@@ -187,7 +187,7 @@ export const SITES = [
   {
     id: 'epic-games',
     name: 'Epic Games',
-    version: '2.2',
+    version: '2.5',
     subtitle: null,
     script: platformScript('epic-games'),
     claimOrder: 3,
@@ -209,6 +209,13 @@ export const SITES = [
       { key: 'claimMobile', env: 'EG_MOBILE', type: 'boolean', default: true,
         label: 'Claim mobile games',
         coerce: { kind: 'boolDefaultTrue' } },
+      { key: 'notifyOnly', env: 'EG_NOTIFY_ONLY', type: 'boolean', default: false,
+        label: 'Notify only (don\'t claim)',
+        hint: 'Finds this week\'s free games and sends one notification with their links, but never clicks Get, so no checkout and no captcha. Useful when every claim from your server IP hits a captcha and you claim by hand anyway. Games already in your library are recognised as owned and drop out of the list.' },
+      { key: 'captchaWaitMin', env: 'EG_CAPTCHA_WAIT_MIN', type: 'number', default: 3,
+        label: 'Captcha solve time (minutes)',
+        hint: 'When Epic shows a captcha, the claim waits this long for you to solve it in the browser view (noVNC) before giving up on that game. Runs without a captcha are not affected.',
+        coerce: { kind: 'numberBounded', min: 1, fallback: 3 } },
     ],
     async checkLogin(page) {
       try {
@@ -249,7 +256,7 @@ export const SITES = [
   {
     id: 'fab',
     name: 'FAB',
-    version: '0.2',
+    version: '0.3',
     subtitle: 'Claims the monthly "Limited-Time Free" assets on fab.com (Epic\'s 3D content marketplace) using your existing Epic Games session. Opt-in. Scaffolded — fab.com\'s DOM/selectors may need iteration as Epic updates the store.',
     script: platformScript('fab'),
     // Runs right after Epic so the shared browser profile already holds a
@@ -516,7 +523,7 @@ export const SITES = [
       // the panel's session check still said "not logged in" — the
       // session check uses *this* function, not the daily-run auth(),
       // and this one was missed in the v2.8.35 sweep.
-      const STRUCT_LOGIN_LINK = 'a[href*="/login"], a[href*="/signin" i], button[data-spm*="login" i]';
+      const STRUCT_LOGIN_LINK = 'a[href*="/login"], a[href*="/signin" i], button[data-spm*="login" i], [class*="aecoin-loginButton"]';
       const STRUCT_CLAIMABLE  = '#signButton[class*="aecoin-checkInButton"], [id="signButton"][class*="checkInButton"]';
       // + 2026-10 redesign's today-checked classes (#170/#171), same as auth().
       const STRUCT_DONE       = '#signButton[class*="aecoin-taskButton"], [id="signButton"][class*="taskButton"], [class*="aecoin-today-checked"], [class*="aecoin-isTodayChecked"]';
@@ -567,7 +574,7 @@ export const SITES = [
   {
     id: 'joybuy',
     name: 'Joybuy',
-    version: '1.0',
+    version: '1.1',
     subtitle: 'Daily check-in for JoyPoints (loyalty points) on the mobile web portal.',
     script: platformScript('joybuy'),
     claimOrder: 5.5,
@@ -631,7 +638,7 @@ export const SITES = [
                               hasPasswordInput;
 
           // Check for authenticated elements on the points portal
-          const hasDailyBtn = !!document.querySelector('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="DailyCheckin"] button');
+          const hasDailyBtn = !!document.querySelector('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="DailyCheckin"] button, [class*="CalenderCard_checkinBtn"], [class*="CalendarCard_checkinBtn"]');
           const hasCheckedContent = !!document.querySelector('[class*="DailyCheckin_checkedContent"], [class*="checkedContent"]');
           const hasPointsValue = !!document.querySelector('[class*="pointsValue"], [class*="pointsUnit"]');
 
@@ -665,7 +672,9 @@ export const SITES = [
 
         // Targeted element locators (scoped to real elements)
         const loginLocator = page.locator('input[type="password"], a[href*="/login"], a[href*="/signin"], button:has-text("Se connecter"), button:has-text("Connectez-vous")');
-        const authLocator = page.locator('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="DailyCheckin_checkedContent"], [class*="pointsValue"], [class*="pointsUnit"]');
+        // Selectors mirror CHECKIN_BTN_SEL in platforms/joybuy.js (not imported:
+        // that module pulls in the fingerprint libs). Redesign = CalenderCard (#192).
+        const authLocator = page.locator('button[data-exp*="Daily_checkin_btn"], [class*="DailyCheckin_checkinBtn"], [class*="CalenderCard_checkinBtn"], [class*="CalendarCard_checkinBtn"], [class*="DailyCheckin_checkedContent"], [class*="pointsValue"], [class*="pointsUnit"]');
 
         const QUICK_WAIT_MS = 6000;
         const which = await Promise.any([
@@ -828,12 +837,12 @@ export const SITES = [
   {
     id: 'humble-bundle',
     name: 'Humble Bundle',
-    version: '0.2',
-    subtitle: 'Watch-only: pings you when new free items appear at humblebundle.com store. No login, no auto-claim — go grab manually. Scaffolded scratch — selectors and URL paths may need iteration as Humble updates their store layout.',
+    version: '0.4',
+    subtitle: 'Watch-only: pings you when a free item appears on the humblebundle.com store front. No login, no auto-claim — go grab manually. Reads the product cards off the page, so a Humble redesign can need an update.',
     script: platformScript('humble-bundle'),
     claimOrder: 7,
     loginUrl: null,
-    homeUrl: 'https://www.humblebundle.com/store/search?sort=discount&filter=onsale&min=0&max=0',
+    homeUrl: 'https://www.humblebundle.com/store',
     browserDir: null,
     contextOptions: null,
     defaultActive: false,
@@ -848,16 +857,13 @@ export const SITES = [
   {
     id: 'fanatical',
     name: 'Fanatical',
-    version: '0.2',
-    subtitle: 'Watch-only: pings you when new free Steam keys appear at fanatical.com/en/free-games-keys. No login, no auto-claim — go grab manually. Scaffolded — Fanatical\'s API endpoint and product shape may need iteration over time.',
+    version: '0.3',
+    subtitle: 'Watch-only: pings you when Fanatical offers a free game with no purchase required (spend-tier bonuses and coupons are ignored). No login, no auto-claim, go grab it manually.',
     script: platformScript('fanatical'),
     claimOrder: 8,
     loginUrl: null,
-    // Fanatical removed the dedicated /en/free-games-keys landing page from
-    // their SPA routing (the URL still loads enough of the shell for the
-    // watcher script's API interception to work, but a browser visit shows
-    // their not-found view). /en/on-sale is the canonical deals surface
-    // per their sitemap; free items show at the top sorted by discount.
+    // Fanatical removed the /en/free-games-keys landing page (not-found
+    // view). /en/on-sale is the canonical deals surface per their sitemap.
     homeUrl: 'https://www.fanatical.com/en/on-sale',
     browserDir: null,
     contextOptions: null,

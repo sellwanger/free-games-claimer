@@ -4,6 +4,217 @@ Release notes for [Feldorn's Free Games Claimer](README.md). Most recent at the 
 
 ---
 
+## What's new in 2.13.4
+
+**Joybuy survives a network blip.** Joybuy was the only claimer that opened its pages without a retry, so a short DNS or network outage failed the whole Joybuy run at its first page load. It now retries once after 30 seconds on network-type errors, the same way Epic, GOG, Steam, Prime and Microsoft already do. Real page or login errors still fail at once.
+
+**Joybuy login on the redesigned page.** The login now fills the new "E-mail/Téléphone" field and clicks Continue and Sign in in a way the redesigned page responds to. It only clicks a visible button whose label is exactly Continue / Continuer / Suivant / Next (or Se connecter / Sign in / Log in), so social-login buttons such as "Continuer avec Google" are never picked. "Logged in to Joybuy!" is now only logged once the login has actually reached the JoyPoints page; otherwise you get a warning.
+
+**Already-checked-in days recognised.** When the redesigned page shows "Revenez demain pour plus de récompenses" outside the check-in button, Joybuy now reads that as already checked in instead of failing with "state could not be determined". Only the check-in card's text is checked, and only for exact phrases, so tomorrow's reward preview can't be mistaken for today's check-in.
+
+Ported from #206 by @Blackbol, with the button and check-in text matching tightened.
+
+---
+
+## What's new in 2.13.3
+
+**Minimal dark matches its original design more closely.** The built-in Minimal dark theme now uses the exact greys from the #204 design for its surfaces, borders and text: the log viewer and footer sit on the page's near-black, inputs and secondary buttons use quieter greys, and the brightest text is off-white instead of pure white. Dim text stays a touch lighter than the original so it keeps 4.5:1 contrast. Other themes and the default look are unchanged. Contributed by @thedavidweng in #205.
+
+**Images build reliably on arm64.** The image build now downloads Chromium natively and copies it into each architecture's image, instead of downloading it inside the emulated arm64 build, where most requests were being cut off. Nothing changes inside the container.
+
+**New troubleshooting note:** "Browser page hung mid-run" on a host that is short on memory is usually the kernel killing Chrome. See Troubleshooting in docs/REFERENCE.md for how to confirm it and what to change (#181, diagnosed by @DoSpamu).
+
+---
+
+## What's new in 2.13.2
+
+**Old tabs stay closed with newer Chromium.** Since 2.12.35 the shared browser profile keeps an empty `Sessions` file, so Chromium never reopens the previous run's tabs (#183). Chrome 158 and later save open tabs to a different file, `Sessions_Encrypted`, which would bypass that and reopen every earlier tab on each launch. That file now gets the same treatment. Today's bundled Chromium (145) doesn't use it yet, so nothing changes until the browser is updated. Found and fixed by @leandrobattochio in #191.
+
+---
+
+## What's new in 2.13.1
+
+**The built-in themes look more different from each other.** In 2.13.0 every theme used a green accent, so they all leaned green. Now:
+
+- **Daylight** uses blue for buttons, links and the active tab, and keeps green for "Logged in" status text.
+- **Catppuccin Frappé** uses mauve for buttons and accents, with green status text.
+- **Minimal dark** shows the session status lines in grey, with green kept for the dots and buttons, closer to @thedavidweng's original design.
+- **Gruvbox Material** stays warm green.
+
+Status text ("Logged in as…", cookie-import success) now has its own color, **Status text** in the theme editor. It follows the accent unless a theme sets it, so the Default theme and your own themes look exactly as before.
+
+---
+
+## What's new in 2.13.0
+
+**Panel themes: Settings → Appearance.** The control panel's look is now a theme you can pick, adjust or write yourself.
+
+- **Pick a theme.** Each theme shows as a card with a small preview; click **Use** and the panel restyles at once. Five are built in: **Default** (the navy and teal look you have now, unchanged), **Minimal dark** (neutral near-black greys with color only for status, palette by @thedavidweng from #204), **Daylight** (a light theme in GitHub Primer's colors), **Catppuccin Frappé** (soft slate-blue pastels) and **Gruvbox Material** (warm retro browns). The three open color schemes are MIT-licensed and credited in each theme's description. The login page follows the theme too.
+- **Make your own.** **Customize** any theme and change nine colors (background, text, borders, accent, danger, warning, info, secondary badges, title); every other shade (hover states, tinted banners, dim text) follows them, so even a light background works. You can also change the font, monospace font, text size and corner roundness, fine-tune any single color, or add custom CSS. The whole panel previews your changes as you go, and nothing is saved until **Save and use**.
+- **Or write CSS.** **New CSS theme**, or drop a `.css` file into `data/themes/`, to override any of the panel's colors, fonts and sizes (all now CSS custom properties) or add your own rules.
+- **Safety net.** If a theme ever makes the panel hard to read, open the panel with `?theme=default` on the end of its address to get the default look for that visit, then switch back in Settings. Deleting the theme in use also returns to the default.
+
+Nothing changes unless you pick a theme: the default look is pixel-for-pixel the same as before, except a few links (the gamerpower.com / r/FreeGameFindings links on Discoveries and help links in Settings) that showed in the browser's default dark blue on navy; they now use the panel's light blue. `PANEL_THEME` sets the theme from the environment. See [docs/THEMES.md](docs/THEMES.md) for the full guide and the list of tokens. Thanks @thedavidweng, whose redesign in #204 started this.
+
+---
+
+## What's new in 2.12.48
+
+**Collapsed Sessions row shows colored status marks again.** With the Sessions cards collapsed, each service's ✓ / ✕ / ! mark was meant to be green, red or yellow, but the row used the wrong style names, so every mark showed in plain text color. They're colored now. Thanks @thedavidweng for spotting it in #204.
+
+---
+
+## What's new in 2.12.47
+
+**Fanatical watcher works again (it never found anything before).** Fanatical removed its free-games page (`/en/free-games-keys` now shows "Page not found") and changed how its promotions list free items, so the watcher could never see a free game, while the run still logged a green line saying a promotion was active. The watcher now loads the Fanatical homepage, reads the promotions list from there, and notifies when Fanatical offers a game with no purchase required. Spend-tier bonuses ("spend $15, get a free game") and coupons are not reported. It also fixes the bug Humble had: the first free game ever found was saved as the starting point and never notified. The log now says how many promotions are active and how many free games were found, and warns if the page shows "Page not found" or the promotions list doesn't load. If you set `FANATICAL_PAGE_URL` to the old free-games page, remove it. Right now Fanatical has no free game without a purchase, so expect `no free game without a purchase` until it runs one.
+
+---
+
+## What's new in 2.12.46
+
+**Epic: games that aren't sold in your region are skipped, not reported as failed (#200).** GamerPower lists Epic giveaways worldwide, but some of them aren't available everywhere. For those, Epic shows "This content is currently unavailable for your platform or region" instead of the store page, so the run waited a minute for a Get button that never came and logged `CTA button never loaded` as a failure on every run. The run now recognizes that page (in English, German and other store languages) within a few seconds and logs a skip saying `unavailable in your region`. A page that never shows its Get button for any other reason still fails with a screenshot, as in 2.12.44. Thanks @h1nnak for the screenshot that showed what Epic displays.
+
+---
+
+## What's new in 2.12.45
+
+**Humble Bundle summary counts every product it read.** The run summary said `0 on page` while the line above it said `Products on page: 78`, because the summary only counted free items. It now shows all products on the page, the same way the Ubisoft watcher does; the free count stays on its own `Free products on page` line.
+
+---
+
+## What's new in 2.12.44
+
+**Humble Bundle watcher works again.** Humble rebuilt its store: the search page now redirects to the store front and the search API the watcher listened to is gone, so every run logged `API responses captured: 0` and could never see a free item. The watcher now reads the product cards on the store front (where Humble features its giveaways) and notifies when one is priced Free or 0. It also fixes a quieter bug: with nothing free, the watcher's saved list stayed empty, so the first free item it ever found was recorded as the starting point and never notified. `HUMBLE_PAGE_URL` now points at a store page to read (for example a `/store/promo/...` page) instead of a search URL; if you set it to an old `/store/search` URL, remove it. Nothing else to do.
+
+**Epic: a game whose page never shows its Get button now leaves a screenshot (#200).** For some users, a few games listed by GamerPower fail with `CTA button never loaded` while claiming fine elsewhere, and the log didn't say what the page showed instead. The run now saves a screenshot, logs the page address, heading, sidebar text and visible buttons, and attaches the screenshot to that run's notification (unless screenshot attachments are turned off). If you see this failure, please post those log lines in #200.
+
+---
+
+## What's new in 2.12.43
+
+**Epic: holiday mystery games are no longer reported as failed (#200).** During Epic's Holiday Sale, the promotions API lists each day's mystery game under a placeholder page (`holidaysale-mysterygame1-2026`), a countdown page with no Get button, and puts the real game's page in a different field. The script queued the placeholder page next to the real game's tile, so every run claimed the game but also reported `CTA button never loaded` and a failure in the notification. It now uses the real game's page, and skips a mystery game Epic hasn't revealed yet with an info line. Nothing to do: the next run after updating no longer shows the false failure. Thanks @amphoterism for the diagnosis and the fix.
+
+---
+
+## What's new in 2.12.42
+
+**Old failed-notification errors no longer raise the report banner (#199).** Since 2.12.38 a failed `apprise` delivery is treated as a problem with your notification setup, not something to report: no banner, a `notify` pill in Alerts, and it clears after the next successful run. That only applied to errors recorded *after* updating, though. An entry saved by an older version kept its "real error" flag until it happened again, so the banner could still offer to report it on 2.12.41. The panel now re-flags those older entries when it starts, and the banner checks the error message itself, so failed notifications and network blips never raise it. A failure during the Microsoft Rewards run could also be filed under the log section name `Mobile` (or `Desktop`, `Steam Points Shop`), which the panel couldn't match to a service, so it was never cleared after a later successful run. Those names now map to their service. Nothing to do: leftover entries are cleared on the first start after updating. Thanks @jeeftor for the report.
+
+---
+
+## What's new in 2.12.41
+
+**FAB: free assets are no longer skipped as "already owned" when the page shows a card for something you own (#154).** A FAB listing page also shows cards for other listings, and a card for an asset already in your library carries the same "Saved in My Library" badge as the listing itself. The owned check searched the whole page for that text, so it could pick up the badge from one of those cards, log the free asset as `already owned` without claiming it, and save it as `existed`. It now treats a visible **Buy now** or **Add to My Library** button as proof you don't own the listing, whatever the cards show. The same mix-up could also confirm a checkout that failed, or make a paid listing look free (the `-100%` / `Free*` badge on another free asset's card), so those two checks now ignore other listings' cards too. Nothing to clean up: assets saved as `existed` are checked again on every run, so the next run after updating claims any that are still free. Thanks @SkyDontFall for the logs and the database entries.
+
+---
+
+## What's new in 2.12.40
+
+**noVNC: the container starts again when the VNC config file is world-writable (#197).** TurboVNC 3.3.2, which went into images built from late November on, refuses to start when `/etc/turbovncserver-security.conf` can be written by group or others ("cannot have group or global write permissions"). The image ships it as 644, but on some hosts (reported on Unraid) the file shows up as 777 inside the container, so Xvnc never started. The entrypoint now removes group and other write access from that file at startup, before VNC launches. If you mounted your own copy with 644 permissions as a workaround, you can remove that mount. Thanks @leppermesiah for the report and the workaround.
+
+---
+
+## What's new in 2.12.39
+
+**Joybuy: check-in works with the redesigned JoyPoints page (#192, #193).** Joybuy replaced its daily check-in card: the new one shows the days D1 to D7 with a **Pointer** button and no longer puts the check-in state in the page source, so every run stopped with "check-in state could not be determined". The script now finds the new button. Because the new page doesn't say whether you've already checked in, two other signals are used: the button staying disabled (or saying "Pointé" / "demain") counts as already done, and after clicking, a higher points balance or a changed button confirms the check-in. If neither shows up, the run still fails with a screenshot, and it now also logs which check-in API calls the page made, so the next report shows what to fix. The panel's Joybuy session check knows the new layout too. The old layout still works as before. Thanks @aslan91 and @h1nnak for the reports and the screenshot.
+
+---
+
+## What's new in 2.12.38
+
+**Joybuy: a failed check-in now records what the page showed (#192, #193).** Since late November some Joybuy runs stop with "check-in state could not be determined", even though the account is logged in. The check-in detection was built against joybuy.fr and doesn't recognise the page these accounts get. When it happens now, the run saves a screenshot to `screenshots/joybuy/`, attaches it to the failure notification, and logs the page's check-in state, the visible button labels and the check-in element names. That information goes into the panel's error report, so the next report shows what changed and the detection can be fixed. Nothing changes for runs that already work.
+
+**Diagnostics: a failed notification no longer asks you to report a bug (#194, #195, #196).** When apprise couldn't deliver a notification (wrong URL, expired token, your own apprise-api server returning an error), the panel showed the "report this on GitHub" banner, though the cause is almost always the notification setup, not the claimer. These errors are still listed in the Alerts tab, now with a *notify* tag that explains this, and every failed delivery is still in the notifications log. They no longer trigger the banner. Also, error reports now hide the notification URL of a failed apprise call whatever its scheme. Before, only a fixed list of services was hidden, so `apprise://` (apprise-api) and plain webhook URLs could appear in a report.
+
+---
+
+## What's new in 2.12.37
+
+**Scheduler: the interval is no longer ignored when Microsoft Rewards runs with the main chain (#189).** With Microsoft Rewards → *Run with main chain* turned on, the scheduler switched to the old combined mode: one daily run 30 minutes before the MS window (07:30 with the default 08:00 window). Your interval from Settings → Scheduler was ignored, so "every 23 hours" still ran at 07:30 every day. Now, when you've set an interval or a start time, the claim chain follows it and Microsoft Rewards runs right after the claimers, without waiting for its window (which is what the setting's description always said). With no interval and no start time, the combined 07:30-style run is unchanged. Turning *Run with main chain* on or off in Settings now takes effect immediately instead of after a restart, and the Schedule tab shows "MS Rewards runs inline" instead of the misleading "Set START_TIME or LOOP" hint.
+
+**Scheduler: optional random start delay (#189).** Settings → Scheduler → *Random start delay (minutes)*, or `START_JITTER=30`. Every scheduled claim-chain start gets an extra random 0 to N minutes, so runs don't begin at the same minute every day. Works with both a start time and an interval. Off (0) by default. Microsoft Rewards already picks a random time inside its own window. Thanks @xh43k for the report and the idea.
+
+---
+
+## What's new in 2.12.36
+
+**Epic: new "Notify only" option (#187).** Settings → Epic Games → *Notify only (don't claim)*, or `EG_NOTIFY_ONLY=1`. The Epic run still finds the current free games, but it never clicks Get. Instead it sends one notification listing them with their store links, so you can claim them yourself. With no checkout there is no captcha and no captcha alert. This is meant for setups where every claim from a cloud or VPS IP hits a captcha anyway. Games you have claimed are recognised as "In Library" on the next run and drop off the list. Other services keep auto-claiming as usual. Off by default. Thanks @TwoPlayer for the request.
+
+**Alerts tab: GOG codes whose automatic redeem gave up now show up (#188, #155).** When the GOG redeem retries for a Prime code run out, the entry is marked "redeem retries exhausted" and the daily Prime run keeps reminding you about it. The Alerts tab treated that same status as finished and hid the entry, so you got the reminder every day with no **Mark redeemed** / **Dismiss** button to stop it. These codes are now listed under Pending redeems like the Microsoft Store ones. The digest's outstanding count and Home Assistant's pending-redeem sensor count them too.
+
+---
+
+## What's new in 2.12.35
+
+**Epic: staying signed in between runs (#183).** On some accounts Epic stores its "remember me" login as a *session cookie*, one with no expiry date. Chromium deletes those every time it starts, so you could log in through the panel, see "Login verified", and still have the next run rejected by Epic (HTTP 401). The shared browser profile (the one Epic, Prime, GOG, Steam and the watchers use) is now set to "continue where you left off", which keeps session cookies across launches. Chromium is also stopped from saving open tabs in that profile, so old tabs don't come back and pile up run after run. This is set up automatically on the first launch after updating, and the log says "Browser profile: session cookies now kept across launches" once. If you were hit by the 401, log in to Epic once more from the Sessions tab. Thanks @miguelchico for the diagnosis and the tested workaround.
+
+**Epic: a failed screenshot no longer ends the Epic run (#183).** When a claim fails, the diagnostic screenshot could time out (for example behind an unsolved captcha), and that error stopped the whole Epic run, skipping the remaining games. Screenshots are now best-effort, capped at 15 seconds, and only log a warning if they fail.
+
+**Scheduler: a restart no longer skips a week, and an MS window change no longer skips today (#184).**
+- With a day-of-week filter (e.g. Thursdays only), the next run was found by adding the whole loop interval to today's start time and only then applying the filter. With a 7-day loop, a restart on Wednesday after the start time pushed the next run to Thursday *of the following week*. The scheduler now steps one day at a time and lets the day filter pick the day.
+- Moving the Microsoft Rewards window (say from 08:00 to 16:00) re-picked the run time for *tomorrow*, even when today's new window hadn't started yet. It now picks within today's window if there's still time.
+
+Thanks @amphoterism for both precise reports.
+
+**AliExpress: logged-out page recognised in every language (#185).** The redesigned coin page shows its login button with localized text ("Iniciar sesión") and no login link, so a logged-out session was reported as "page never finished loading". The login button is now matched by its class name, so you get a clear "log in once via the panel" message instead.
+
+---
+
+## What's new in 2.12.34
+
+**Microsoft Rewards: a hung browser can no longer freeze the run (#181).**
+
+Sometimes the browser page stops responding in the middle of the Bing searches. Playwright's own timeouts never fire when that happens, so the run sat on one search indefinitely: hours or days, until someone stopped it by hand.
+
+Each search now has its own time limit (4 minutes, or longer if you raised the page timeout in Advanced settings). If a search hits the limit, the page is treated as dead: the remaining searches are skipped, the browser is closed (and force-killed if it won't close within 30 seconds), and the end-of-run summary goes out, flagging that the desktop session stopped early so you can re-run Microsoft Rewards from the panel. A crashed browser tab ("Target crashed") now ends the searches straight away too, instead of being retried on the dead page.
+
+---
+
+## What's new in 2.12.33
+
+**Epic: you now have 3 minutes to solve a captcha, not under one.**
+
+When Epic showed a captcha, the claim still gave up after the normal 60-second page timeout, counted from the click. That left under a minute to see the notification, open the browser view and solve the hCaptcha, so a captcha you did solve often still ended as "failed to claim". The in-run retry had the same limit.
+
+Once a captcha is detected, the claim now keeps waiting for up to 3 minutes for it to be solved, on the first attempt and on the retry. The log and the notification say how long you have ("solve within 3 min"). You can change this under Settings → Services → Epic Games → **Captcha solve time (minutes)**, or with `EG_CAPTCHA_WAIT_MIN`. Runs without a captcha aren't affected. If nobody solves it, the game fails as before, just later.
+
+---
+
+## What's new in 2.12.32
+
+**Prime Gaming: a Legacy Games code is no longer lost on non-English Luna.**
+
+After claiming a Legacy Games game, the claimer looked for a "Click here" link to find the redeem page. On luna.amazon.de and other non-English sites that text doesn't exist, so it waited 60 seconds and gave up. The code was only saved after that step, so it was lost, and Amazon doesn't show a collected game again. The code is now saved first, and the link is found by its legacygames.com address in any language.
+
+**Prime Gaming: one stuck game no longer stops the rest of the run.**
+
+- The claim button is now found with a single 30-second check. Before, an unrecognised page meant six 60-second waits and then an error that ended the whole Prime run. Leftover clicks could also land on the next game's page.
+- If a game fails, it's logged and the run continues with the next one. If Amazon already counted it as claimed and only the redeem step failed, it's reported as needing manual redeem, with the code.
+- Game pages get the same retry as the main claims page, and scrolling the claims list can no longer hang.
+- The overview screenshot and the DLC check can no longer mark an otherwise successful run as failed.
+
+**Epic: the captcha retry now works on non-English accounts.**
+
+When a game hit a captcha, the retry later in the run only recognised English button labels. On a German account every retry ended with "unexpected button". It now uses the same multi-language matching as the main claim.
+
+**Epic: fewer 60-second stalls.**
+
+- A store page that hasn't shown its button after 30 seconds is reloaded once.
+- The background helpers for the license agreement, parental PIN, "I Agree" and captcha now stop after 30 seconds, so they can't act on the next game's page.
+- The free-games API call and the Steam rating lookups (quality filter) now time out instead of hanging.
+
+Thanks to @sellwanger, whose PR (#178) found and fixed all of the above. It's ported here with two small changes.
+
+---
+
+## What's new in 2.12.31
+
+**Epic: one gated game no longer stops the whole Epic run.**
+
+Some Epic store pages show a gate with a **Continue** button that stays disabled. Most likely it's a redesigned date-of-birth prompt that the claimer doesn't fill in yet. The claimer clicked it and waited 60 seconds, and the timeout ended the entire Epic run. Because that game was never recorded, the next run stopped at the same game again, so no Epic games were claimed at all. The click now gives up after 15 seconds: that game is marked failed (with a screenshot in `data/screenshots/epic-games/failed/`) and the run moves on to the other games. Thanks to @TheDevRo for the report (#180).
+
+---
+
 ## What's new in 2.12.30
 
 **AliExpress: optional missions on top of the daily check-in.**

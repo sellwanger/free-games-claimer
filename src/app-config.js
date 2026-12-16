@@ -122,6 +122,14 @@ export const CONFIG_SCHEMA = [
       if (new Set(v).size !== v.length) return 'duplicate days not allowed';
       return null;
     } },
+  // Random start delay for the main claim chain (#189). Each scheduled
+  // main-chain wake gets 0..N extra minutes so runs don't start at the
+  // same clock minute every day. 0 = off (default, existing behavior).
+  // Not applied in legacy combined mode, where microsoft.js computes its
+  // own window target and a late start could push MS to tomorrow.
+  { path: 'scheduler.startJitterMinutes', env: 'START_JITTER', type: 'number', default: 0,
+    coerce: v => Math.max(0, Math.round(Number(v) || 0)),
+    validate: v => Number.isInteger(v) && v >= 0 && v <= 720 ? null : 'expected whole minutes 0-720' },
   // 0 = off, 1 = run claim chain after startup auto-check (panel keeps
   // running), 2 = run + exit (one-shot for Sablier / cron / `docker run --rm`).
   { path: 'scheduler.runOnStartup',    env: 'RUN_ON_STARTUP',    type: 'number',  default: 0, coerce: v => {
@@ -253,6 +261,12 @@ export const CONFIG_SCHEMA = [
       return (s === 'same-tab' || s === 'new-tab' || s === 'auto') ? s : 'auto';
     },
     validate: v => (v === 'auto' || v === 'same-tab' || v === 'new-tab') ? null : 'expected auto, same-tab, or new-tab' },
+  // Panel theme (Settings → Appearance). Theme id: a built-in ('default',
+  // 'minimal-dark') or a file in data/themes/. Unknown ids fall back to
+  // the default look, so a deleted theme can't leave the panel unstyled.
+  { path: 'panel.theme',                     env: 'PANEL_THEME',                type: 'string',  default: 'default',
+    coerce: v => String(v || 'default').toLowerCase().trim(),
+    validate: v => /^[a-z0-9][a-z0-9-]{0,39}$/.test(v) ? null : 'expected a theme id (lowercase letters, digits, dashes)' },
   // advanced / debug
   { path: 'advanced.dryrun',          env: 'DRYRUN',        type: 'boolean', default: false, coerce: toBool },
   { path: 'advanced.record',          env: 'RECORD',        type: 'boolean', default: false, coerce: toBool },
@@ -431,6 +445,8 @@ export const ENV_DISPLAY = [
   { env: 'BASE_PATH',      category: 'panel',  label: 'Base path (reverse-proxy subfolder)' },
   { env: 'PANEL_PASSWORD', category: 'panel',  label: 'Panel password' },
   { env: 'VNC_PASSWORD',   category: 'panel',  label: 'VNC password' },
+  { env: 'PANEL_THEME',    category: 'panel',  label: 'Panel theme',
+    note: 'Theme id used when none is picked in Settings → Appearance (e.g. default, minimal-dark, or a file name from data/themes/). See docs/THEMES.md.' },
   { env: 'UPDATE_CHECK',   category: 'panel',  label: 'Update-check (set 0 to disable)',
     note: 'Polls https://api.github.com/repos/feldorn/free-games-claimer/releases/latest every 6h and shows a header pill when a newer image is published. Manual `docker pull` + restart still required — we never call the host docker socket. Default enabled; set UPDATE_CHECK=0 for offline / air-gapped deployments.' },
   // data paths
@@ -476,10 +492,10 @@ export const ENV_DISPLAY = [
     note: 'Override the Steam store base URL. Default: https://store.steampowered.com. Login URL is derived as `${STEAM_PAGE_URL}/login/`.' },
   { env: 'FAB_PAGE_URL',      category: 'overrides', label: 'FAB — free-assets page URL',
     note: 'Override the URL the FAB claim script visits. Default: https://www.fab.com/limited-time-free' },
-  { env: 'HUMBLE_PAGE_URL',   category: 'overrides', label: 'Humble Bundle — search page URL',
-    note: 'Override the Humble search URL used to trigger the intercepted `/store/api/search` response. Default: https://www.humblebundle.com/store/search?sort=newest' },
-  { env: 'FANATICAL_PAGE_URL', category: 'overrides', label: 'Fanatical — free-games page URL',
-    note: 'Override the URL the Fanatical watcher visits. Default: https://www.fanatical.com/en/free-games-keys' },
+  { env: 'HUMBLE_PAGE_URL',   category: 'overrides', label: 'Humble Bundle — store page URL',
+    note: 'Override the Humble page the watcher reads product cards from (e.g. a /store/promo/... page). Default: https://www.humblebundle.com/store' },
+  { env: 'FANATICAL_PAGE_URL', category: 'overrides', label: 'Fanatical — page URL',
+    note: 'Override the Fanatical page the watcher loads to read promotions (any page works). Default: https://www.fanatical.com/en/' },
   { env: 'LENOVO_PAGE_URL',   category: 'overrides', label: 'Lenovo Gaming — key-drops page URL',
     note: 'Override the URL the Lenovo watcher visits. Default: https://gaming.lenovo.com/game-key-drops' },
   { env: 'UBISOFT_PAGE_URL',  category: 'overrides', label: 'Ubisoft — free-games page URL',
@@ -491,6 +507,8 @@ export const ENV_DISPLAY = [
   // scheduler — anchored-mode extension. Days-of-week mask (#108).
   { env: 'START_DAYS',    category: 'scheduler', label: 'Anchored-mode days-of-week filter',
     note: 'Comma-separated list of days on which the anchored scheduler fires: 0 = Sunday … 6 = Saturday. Only consulted when `START_TIME` (or dailyStartTime in Settings) is set. Default = all seven days (backward-compatible). Example: `START_DAYS=4` for weekly Thursdays; `START_DAYS=1,3,5` for Mon/Wed/Fri. Missed days do not queue backfills.' },
+  { env: 'START_JITTER',  category: 'scheduler', label: 'Main-chain random start delay (minutes)',
+    note: 'Adds a random 0..N minute delay to every scheduled claim-chain start so it does not begin at the same clock minute each day. Default 0 (off). Max 720. Not applied in legacy combined mode (no START_TIME / LOOP, MS window set).' },
   // GitHub integration — reply-alerts for issues you filed via Share-to-GitHub.
   { env: 'GH_USERNAME',   category: 'github', label: 'GitHub username (reply-alerts)',
     note: 'When set, the panel polls this user\'s issues in feldorn/free-games-claimer once a day (anonymous REST, no token) and surfaces new comment activity as an Alerts-tab section. Opt-in — you\'re prompted at first Share-to-GitHub click; skip to keep unset and the feature stays silently disabled. Change requires a panel restart. Max 39 chars, GitHub-username characters only.' },
@@ -529,6 +547,10 @@ export function getSchedulerConfig() {
     msHours:         s.msScheduleHours ?? 0,
     msStart:         s.msScheduleStart ?? 8,
     dailyStartDays:  days,
+    startJitterMin:  Number(s.startJitterMinutes) || 0,
+    // Live read — the panel's cfg.ms_run_with_main_chain is a module-load
+    // snapshot, so toggling it in Settings needed a restart (#189).
+    msRunWithMainChain: !!describeConfig().effective.services?.microsoft?.runWithMainChain,
   };
 }
 
