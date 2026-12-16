@@ -1,7 +1,7 @@
 // Matrix target URL building + NOTIFY merge (fork addition).
 // Run with: node test/notify-targets.js
 import assert from 'node:assert/strict';
-import { matrixAppriseUrl, notifyTargets, notifyTargetsString } from '../src/notify-targets.js';
+import { matrixAppriseUrl, xmppAppriseUrl, notifyTargets, notifyTargetsString } from '../src/notify-targets.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -34,6 +34,32 @@ t('notifyTargets merges NOTIFY lines/commas with Matrix', () => {
   assert.deepEqual(notifyTargets(n), ['pover://a@b', 'tgram://x/y', 'matrixs://t@m.example/!r%3Am.example']);
   assert.equal(notifyTargetsString({}), '');
   assert.equal(notifyTargetsString({ notify: 'pover://a@b' }), 'pover://a@b');
+});
+
+t('XMPP: incomplete config gives no URL', () => {
+  assert.equal(xmppAppriseUrl({}), '');
+  assert.equal(xmppAppriseUrl({ xmppJid: 'bot@example.org', xmppPassword: 'pw' }), '');
+  assert.equal(xmppAppriseUrl({ xmppJid: 'bot@example.org', xmppTo: 'sven@example.org' }), '');
+  assert.equal(xmppAppriseUrl({ xmppJid: 'bot', xmppPassword: 'pw', xmppTo: 'sven@example.org' }), '', 'JID needs a domain');
+});
+
+t('XMPP: full JID as user, host from JID domain, special chars encoded', () => {
+  assert.equal(
+    xmppAppriseUrl({ xmppJid: 'fgcbot@example.org', xmppPassword: 'p@ss w,rd', xmppTo: 'sven@example.org' }),
+    'xmpps://fgcbot%40example.org:p%40ss%20w%2Crd@example.org/sven%40example.org');
+});
+
+t('XMPP: resource dropped, server override with port, group chat with #, xmpp: prefixes', () => {
+  assert.equal(
+    xmppAppriseUrl({ xmppJid: 'xmpp:fgcbot@example.org/claimer', xmppPassword: 'pw', xmppTo: 'xmpp:sven@example.org, #games@conference.example.org', xmppServer: 'xmpp.example.org:5222' }),
+    'xmpps://fgcbot%40example.org:pw@xmpp.example.org:5222/sven%40example.org/%23games%40conference.example.org');
+});
+
+t('notifyTargets: Matrix and XMPP together, each optional', () => {
+  const mx = { matrixHomeserver: 'm.example', matrixRoom: '!r:m.example', matrixToken: 't' };
+  const xm = { xmppJid: 'b@x.example', xmppPassword: 'pw', xmppTo: 's@x.example' };
+  assert.deepEqual(notifyTargets({ ...mx, ...xm }), ['matrixs://t@m.example/!r%3Am.example', 'xmpps://b%40x.example:pw@x.example/s%40x.example']);
+  assert.deepEqual(notifyTargets(xm), ['xmpps://b%40x.example:pw@x.example/s%40x.example']);
 });
 
 console.log(`${passed} passed`);

@@ -145,6 +145,12 @@ export const CONFIG_SCHEMA = [
   { path: 'notifications.matrixHomeserver',  env: 'MATRIX_HOMESERVER',          type: 'string',  default: '' },
   { path: 'notifications.matrixRoom',        env: 'MATRIX_ROOM',                type: 'string',  default: '' },
   { path: 'notifications.matrixToken',       env: 'MATRIX_TOKEN',               type: 'string',  default: '', sensitive: true },
+  // XMPP (fork addition): apprise xmpps:// URL (src/notify-targets.js).
+  // Needs slixmpp next to apprise (Dockerfile).
+  { path: 'notifications.xmppJid',           env: 'XMPP_JID',                   type: 'string',  default: '' },
+  { path: 'notifications.xmppPassword',      env: 'XMPP_PASSWORD',              type: 'string',  default: '', sensitive: true },
+  { path: 'notifications.xmppTo',            env: 'XMPP_TO',                    type: 'string',  default: '' },
+  { path: 'notifications.xmppServer',        env: 'XMPP_SERVER',                type: 'string',  default: '' },
   // Run summary (fork addition): one notification at the end of every claim
   // run, sent by the panel (src/run-summary.js). Independent of the
   // notification level, except 'off'. off | always | activity.

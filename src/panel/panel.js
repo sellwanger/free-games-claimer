@@ -7108,6 +7108,16 @@ function paintSettings() {
         fieldRow('notifications.matrixToken', 'Access token',
           { hint: 'Access token of the sending account (Element, logged in as that account: Settings → Help & About → Access Token). Use a dedicated bot account rather than your personal one.' })
       ) +
+      settingGroup('XMPP',
+        fieldRow('notifications.xmppJid', 'Account (JID)',
+          { hint: 'The sending XMPP account, e.g. fgcbot@example.org. Use a dedicated bot account rather than your personal one. Leave empty to turn XMPP off.' }) +
+        fieldRow('notifications.xmppPassword', 'Password',
+          { hint: 'Password of the sending account. XMPP has no access tokens, so the password is stored like the other secrets in data/config.json.' }) +
+        fieldRow('notifications.xmppTo', 'Recipients',
+          { hint: 'Who gets the messages: one or more JIDs (sven@example.org), separated by commas. For a group chat put # in front of the room address (#games@conference.example.org); the bot joins the room to post. Add the bot to your contacts once so the messages are not held back as spam.' }) +
+        fieldRow('notifications.xmppServer', 'Server (optional)',
+          { hint: 'Only if your server is not reachable under the domain of the JID: host or host:port, e.g. xmpp.example.org:5222. Connections always use STARTTLS.' })
+      ) +
       settingGroup('Verbosity',
         fieldRow('notifications.notifyLevel', 'Notification level',
           { options: [
