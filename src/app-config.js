@@ -151,6 +151,9 @@ export const CONFIG_SCHEMA = [
   { path: 'notifications.xmppPassword',      env: 'XMPP_PASSWORD',              type: 'string',  default: '', sensitive: true },
   { path: 'notifications.xmppTo',            env: 'XMPP_TO',                    type: 'string',  default: '' },
   { path: 'notifications.xmppServer',        env: 'XMPP_SERVER',                type: 'string',  default: '' },
+  // Telegram (fork addition): apprise tgram:// URL (src/notify-targets.js).
+  { path: 'notifications.telegramToken',     env: 'TELEGRAM_BOT_TOKEN',         type: 'string',  default: '', sensitive: true },
+  { path: 'notifications.telegramChatId',    env: 'TELEGRAM_CHAT_ID',           type: 'string',  default: '' },
   // Run summary (fork addition): one notification at the end of every claim
   // run, sent by the panel (src/run-summary.js). Independent of the
   // notification level, except 'off'. off | always | activity.

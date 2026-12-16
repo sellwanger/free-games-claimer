@@ -10,6 +10,10 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 A new *Matrix* group takes your homeserver, the room (alias or room ID) and the access token of the sending account. From that the claimer builds an apprise Matrix target and sends every notification there in addition to the Apprise URLs above it, the test button included. The same values can come from `MATRIX_HOMESERVER`, `MATRIX_ROOM` and `MATRIX_TOKEN`. The token is masked like the Apprise URLs. There is deliberately no user/password login: apprise would log in again for every message and leave a new device session each time. Use a dedicated bot account and invite it to the room once.
 
+**New: Telegram notifications in Settings → Notifications.**
+
+A *Telegram* group next to Matrix and XMPP takes your bot token (from @BotFather) and one or more chat IDs: your own user ID, a group or channel (`-100…`), a public channel as `@name`, or a single forum topic as `-100…:42`. Every notification, the test button and the run summary go there too, formatted as HTML. The same values can come from `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. The token is masked like the other secrets. Send `/start` to your bot once, otherwise Telegram doesn't let it write to you.
+
 **AliExpress is back.**
 
 AliExpress is available again: its card appears on the Sessions tab, its settings under Settings → Services, its coins in Stats, and the scheduler runs it once you enable it. It stays opt-in as upstream has it (off until you click *Enable* or set `AE_ACTIVE=1`; browse missions and quiz additionally with `AE_MISSIONS=1`). FAB, Joybuy and Microsoft Rewards remain removed.

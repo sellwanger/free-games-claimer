@@ -11,7 +11,7 @@ Discovery isn't limited to each store's own free-game feed — the panel cross-r
 This is a fork of [feldorn/free-games-claimer](https://github.com/feldorn/free-games-claimer), which itself builds on [vogler/free-games-claimer](https://github.com/vogler/free-games-claimer). It follows feldorn's releases and adds:
 
 - **German storefronts** — `FGC_REGION=de` runs Prime Gaming on `luna.amazon.de` and Epic on `store.epicgames.com/de` with a German browser, and the page checks understand the German labels.
-- **Matrix and XMPP notifications** — Matrix (homeserver, room, access token) and/or XMPP (account, password, recipients or group chat) in **Settings → Notifications**, sent alongside any apprise URL.
+- **Matrix, XMPP and Telegram notifications** — Matrix (homeserver, room, access token), XMPP (account, password, recipients or group chat) and Telegram (bot token, chat ID) in **Settings → Notifications**, each optional and sent alongside any apprise URL.
 - **Run summary** — optional single message after every run with what each service claimed or failed (**Settings → Notifications → Run summary**).
 - **Fewer services** — FAB, Joybuy and Microsoft Rewards are removed from this build: no cards, settings, stats or scheduler for them. AliExpress stays (opt-in).
 
@@ -89,7 +89,8 @@ Uses [patchright](https://github.com/nicbarker/patchright) (Chromium with built-
 
 - **Notifications via [apprise](https://github.com/caronc/apprise)** — 26+ targets (Pushover, Telegram, Discord, Gotify, ntfy, mailto, Slack, …) with four verbosity tiers: `all` (every event), `actions` (silence uneventful summaries), `digest` (buffer per-run summaries into one daily aggregated notification at your configured hour), `off`.
 - **Matrix** *(fork)* — homeserver, room (alias or room ID) and access token in Settings → Notifications → Matrix, or `MATRIX_HOMESERVER` / `MATRIX_ROOM` / `MATRIX_TOKEN`. Use a dedicated bot account that has joined the room.
-- **XMPP** *(fork)* — account (JID), password and recipients (people or `#room@conference…` group chats) in Settings → Notifications → XMPP, or `XMPP_JID` / `XMPP_PASSWORD` / `XMPP_TO` (`XMPP_SERVER` if the server isn't reachable under the JID's domain). STARTTLS with certificate check. Use Matrix, XMPP or both.
+- **XMPP** *(fork)* — account (JID), password and recipients (people or `#room@conference…` group chats) in Settings → Notifications → XMPP, or `XMPP_JID` / `XMPP_PASSWORD` / `XMPP_TO` (`XMPP_SERVER` if the server isn't reachable under the JID's domain). STARTTLS with certificate check. Use Matrix, XMPP, Telegram in any combination.
+- **Telegram** *(fork)* — bot token from @BotFather and chat ID(s) in Settings → Notifications → Telegram, or `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`. Your user ID, a group/channel (`-100…`), `@channel` or a forum topic (`-100…:42`). Send `/start` to the bot once.
 - **Run summary** *(fork)* — `NOTIFY_RUN_SUMMARY=always` sends one message per run (totals, then per service: claimed, failed, nothing new, did not finish); `activity` only when something was claimed or failed. Independent of the verbosity tier except `off`.
 - **Home Assistant integration** — `/api/hass/sensors` endpoint returns a flat JSON snapshot (claim counts, pending redeems, stale sessions, captcha state, last-run status) that HA's stock REST integration consumes with a single config block. Example template sensors, binary sensors, and automations in [`docs/HOMEASSISTANT.md`](docs/HOMEASSISTANT.md).
 - **Cron / Sablier ready** — `RUN_ON_STARTUP=2` one-shot mode for scale-to-zero deployments.

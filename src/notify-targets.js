@@ -1,5 +1,5 @@
 // Notification targets = the free-form apprise URL list (NOTIFY) plus
-// targets built from dedicated Settings fields (fork additions: Matrix, XMPP).
+// targets built from dedicated Settings fields (fork additions: Matrix, XMPP, Telegram).
 // Pure module, no local imports, so config.js, util.js and the panel can
 // all use it without import cycles.
 
@@ -59,6 +59,19 @@ export function xmppAppriseUrl(n = {}) {
   return `xmpps://${enc(jid.replace(/\/.*$/, ''))}:${enc(password)}@${host}/${to.map(target).join('/')}`;
 }
 
+// Build an apprise Telegram URL from the Settings → Notifications →
+// Telegram fields, or '' when Telegram isn't fully configured.
+//   token: bot token from @BotFather, "123456789:AAH…"
+//   chat:  chat IDs, comma/space separated: 987654321 (you), -100… (a
+//          group or channel), @channelname, or "-100…:42" for a forum topic
+export function telegramAppriseUrl(n = {}) {
+  const token = String(n.telegramToken || '').trim().replace(/^bot/i, '');
+  const chats = String(n.telegramChatId || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token) || !chats.length) return '';
+  const target = c => c.replace(/^@/, '%40');
+  return `tgram://${token}/${chats.map(target).join('/')}`;
+}
+
 // All apprise target URLs for an `effective.notifications` object.
 export function notifyTargets(n = {}) {
   const urls = splitNotifyUrls(n.notify);
@@ -66,6 +79,8 @@ export function notifyTargets(n = {}) {
   if (mx) urls.push(mx);
   const xm = xmppAppriseUrl(n);
   if (xm) urls.push(xm);
+  const tg = telegramAppriseUrl(n);
+  if (tg) urls.push(tg);
   return urls;
 }
 
