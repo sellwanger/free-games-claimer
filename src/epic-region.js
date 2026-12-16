@@ -39,7 +39,7 @@ export async function waitCtaOrRegionLock(page, ctaSelector, timeout) {
     const snap = await page.evaluate(sel => {
       const btn = document.querySelector(sel);
       return {
-        ready: !!btn && (/[ei]/i).test(btn.textContent) && btn.textContent != 'Loading',
+        ready: !!btn && (/[ei]/i).test(btn.textContent) && !['loading', 'wird geladen', 'lädt'].includes((btn.textContent || '').trim().toLowerCase()),
         hasCta: !!btn,
         hasSidebar: !!document.querySelector('section[class*="_sidebar_"]'),
         text: (document.body?.innerText || '').slice(0, 5000),
