@@ -37,7 +37,7 @@ Services are grouped by what they actually do.
 |---|---|
 | 🎮 [Ubisoft Connect](https://store.ubisoft.com/us/free-games) | Pings on new free-week promos *(opt-in)* |
 | 📦 [Humble Bundle](https://www.humblebundle.com/store) | Pings on new free items in the Humble store *(opt-in)* |
-| 🔑 [Fanatical](https://www.fanatical.com/en/free-games-keys) | Pings on new free Steam-key giveaways *(opt-in)* |
+| 🔑 [Fanatical](https://www.fanatical.com/en/) | Pings on new free games, no purchase required *(opt-in)* |
 | 🚀 [Lenovo Gaming Key Drops](https://gaming.lenovo.com/game-key-drops) | Tracks scheduled drops + fires push notifications **1h before / 5min before / at drop time** so you can land the queue before keys run out *(opt-in)* |
 | 🎲 [IndieGala](https://freebies.indiegala.com/) | Pings on new giveaways on IndieGala's public freebies page — a fast-rotating source of full-game DRM-free + Steam-key promos. Earlier + more precise than the GamerPower aggregator surfaces the same items. *(opt-in)* |
 | 🕹 [PlayStation Plus](https://store.playstation.com/en-us/pages/deals) | Notify-only tracker for PSN Plus / free-on-PSN promos — Sony's anti-bot fingerprinting on their storefront makes auto-claim infeasible, so this gives you the "action needed" ping to claim on your console. Backed by the GamerPower aggregator. *(opt-in)* |
@@ -70,6 +70,7 @@ Uses [patchright](https://github.com/nicbarker/patchright) (Chromium with built-
 - **Web UI authentication** *(v2.11.12+)* — opt-in bcrypt-hashed panel password. Enable via Settings → Web UI Auth (or `PANEL_PASSWORD` env for legacy plaintext). When active, the panel proxies noVNC under its own same-origin `/novnc/*` prefix so **one session cookie gates both** the panel HTTP endpoints and the raw VNC framebuffer WebSocket — no need to publish the `:6080` port separately when exposing fgc through your reverse proxy. 24-hour sliding sessions persist across container restarts; per-IP rate limit on the login endpoint; logout endpoint clears the server-side token. See [`docs/PANEL.md#authentication`](docs/PANEL.md#authentication) for the full setup + reverse-proxy header notes.
 - **Sessions tab** — per-service login state, one-click login flows, batch key redemption for Steam / GOG.
 - **Settings UI** — every runtime flag `src/config.js` reads is editable in-app, with env-var precedence and revert-to-env for any field.
+- **Themes** *(v2.13.0+)* — Settings → Appearance switches the panel's look between five built-in themes: Default (the original navy and teal), Minimal dark, Daylight (light), Catppuccin Frappé and Gruvbox Material. Customize any of them (ten colors, fonts, text size, corner roundness) with a live preview and save it as your own, or load a hand-written CSS file. `?theme=default` on the panel address gets you back if a theme ever makes it hard to read. See [docs/THEMES.md](docs/THEMES.md).
 - **Discoveries aggregator** — live view of [gamerpower.com](https://www.gamerpower.com/) + [r/FreeGameFindings](https://www.reddit.com/r/FreeGameFindings/) listings, badged against your auto-claim coverage (AUTO / CLAIMED / NOTIFY / SKIP / MANUAL).
 
 ### 📊 Alerts, logs & history *(what happened, what needs attention)*
@@ -100,6 +101,7 @@ Uses [patchright](https://github.com/nicbarker/patchright) (Chromium with built-
 | [Discoveries tab](assets/panel-discoveries.png) | Community aggregator listings with coverage badges (AUTO / CLAIMED / NOTIFY / SKIP / MANUAL). |
 | [Alerts tab](assets/panel-alerts.png) | Pending redeems, stale sessions, unread Discoveries, and Share-to-GitHub error reports. |
 | [Settings tab](assets/panel-settings.png) | Services accordion with per-service flags and a sticky save footer. |
+| [Appearance](assets/panel-appearance.png) | Theme picker: five built-in themes, Customize to build your own, or a hand-written CSS theme. |
 
 ---
 
@@ -109,9 +111,59 @@ Uses [patchright](https://github.com/nicbarker/patchright) (Chromium with built-
 docker run --rm -it -p 6080:6080 -p 7080:7080 -v fgc:/fgc/data --pull=always ghcr.io/feldorn/free-games-claimer
 ```
 
-Open the control panel at **http://localhost:7080**. On first run, click **Login** for each site to log in via the embedded noVNC browser, then either click **Run Now** or set `LOOP` (and optionally `START_TIME`) so the built-in scheduler fires daily on its own. Sessions persist across container restarts in the `fgc` volume.
+Open the control panel at **http://localhost:7080**. On first run, click **Login** for each site to log in via the embedded noVNC browser, then either click **Run Now** or set a schedule (see [Scheduling](#scheduling) below) so the built-in scheduler runs on its own. Sessions persist across container restarts in the `fgc` volume.
 
 Full details — Docker Compose, bare-metal Node, non-root mode — in [docs/INSTALL.md](docs/INSTALL.md).
+
+Chrome needs real memory headroom during runs, so on a busy host leave the container enough free RAM and swap. If runs report "Browser page hung mid-run", see [Troubleshooting](docs/REFERENCE.md#troubleshooting).
+
+### Scheduling
+
+The panel has its own scheduler, so no cron is needed. Set it in **Settings → Scheduler**; the **Schedule** tab shows the next run.
+
+| You want | Set |
+|---|---|
+| Once a day at a fixed time | `START_TIME=08:00` |
+| Several times a day on the clock | `START_TIME=08:00` + `LOOP=14400` (every 4h) |
+| Only on certain days | `START_TIME` + `START_DAYS=1,3,5` |
+| Every N hours after the last run finished | `LOOP=86400` without `START_TIME` |
+| A less predictable start time | add `START_JITTER=30` (random 0–30 min delay) |
+| Run once on container start, then exit (Sablier / cron) | `RUN_ON_STARTUP=2` |
+
+Microsoft Rewards runs separately at a random time inside its own daily window (`MS_SCHEDULE_START=8`, `MS_SCHEDULE_HOURS=4`), or turn on *Run with main chain* (`MS_RUN_WITH_MAIN_CHAIN=1`) to run it right after the claimers on the schedule above. Details, missed-run behavior and the legacy mode: [docs/CONFIGURATION.md → Scheduling](docs/CONFIGURATION.md#scheduling).
+
+### Multiple accounts
+
+One container handles one account per service. To claim for more accounts (an alt, a family member), run one container per account, each with its own data volume and its own ports:
+
+```yaml
+services:
+  fgc-main:
+    image: ghcr.io/feldorn/free-games-claimer
+    container_name: fgc-main
+    ports:
+      - "6080:6080"   # noVNC
+      - "7080:7080"   # panel
+    volumes:
+      - fgc-main:/fgc/data
+
+  fgc-alt:
+    image: ghcr.io/feldorn/free-games-claimer
+    container_name: fgc-alt
+    ports:
+      - "6081:6080"
+      - "7081:7080"
+    volumes:
+      - fgc-alt:/fgc/data
+
+volumes:
+  fgc-main:
+  fgc-alt:
+```
+
+Each container has its own panel (`:7080`, `:7081`), browser profile, schedule, claim history, and notification settings. In the extra containers, open **Settings** and untick **Active** on every service you don't need for that account, then log in through that panel's **Sessions** tab. Give the containers different `START_TIME` values so the accounts don't claim back-to-back from the same IP. Behind a reverse proxy, give each one its own `BASE_PATH` and `PUBLIC_URL` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)).
+
+Multiple accounts inside a single container is not planned (see #4 and #186).
 
 ---
 
@@ -120,6 +172,7 @@ Full details — Docker Compose, bare-metal Node, non-root mode — in [docs/INS
 - **[docs/INSTALL.md](docs/INSTALL.md)** — Docker, Docker Compose, bare-metal Node, and non-root (PUID/PGID) mode.
 - **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** — Environment variables, per-store credentials, notifications, and the two-track scheduler.
 - **[docs/PANEL.md](docs/PANEL.md)** — Walkthrough of every panel tab and the in-app Settings reference.
+- **[docs/THEMES.md](docs/THEMES.md)** — Panel themes: picking, the theme editor, writing CSS themes, token reference.
 - **[docs/AUTH.md](docs/AUTH.md)** — Automatic login with 2FA, cookie upload, and the captcha-pause helper.
 - **[docs/NETWORKING.md](docs/NETWORKING.md)** — Reverse-proxy setups (subdomain, split-subdomain, subfolder) with SWAG / NPM examples.
 - **[docs/REFERENCE.md](docs/REFERENCE.md)** — Bot detection posture, data storage layout, HTTP API, and troubleshooting.
