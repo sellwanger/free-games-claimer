@@ -113,7 +113,7 @@ async function readMicrosoftRewardsUser(page) {
 // the scheduler, CLAIM_CMD resolution and the MS Rewards loop never see
 // them. Their runner files stay untouched in src/platforms/ so upstream
 // merges don't conflict; nothing starts them anymore.
-export const REMOVED_SITE_IDS = new Set(['aliexpress', 'fab', 'joybuy', 'microsoft', 'microsoft-mobile']);
+export const REMOVED_SITE_IDS = new Set(['fab', 'joybuy', 'microsoft', 'microsoft-mobile']);
 
 const ALL_SITES = [
   {
