@@ -1,5 +1,5 @@
 // Notification targets = the free-form apprise URL list (NOTIFY) plus
-// targets built from dedicated Settings fields (fork addition: Matrix).
+// targets built from dedicated Settings fields (fork additions: Matrix, XMPP).
 // Pure module, no local imports, so config.js, util.js and the panel can
 // all use it without import cycles.
 
@@ -34,11 +34,38 @@ export function matrixAppriseUrl(n = {}) {
   return `${scheme}://${enc(token)}@${hs}/${rooms.map(enc).join('/')}`;
 }
 
+// Build an apprise XMPP URL from the Settings → Notifications → XMPP
+// fields, or '' when XMPP isn't fully configured.
+//   jid:      sending account, "fgcbot@example.org"
+//   password: its password (XMPP has no access tokens)
+//   to:       recipients, comma/space separated: "sven@example.org" for a
+//             direct message, "#games@conference.example.org" (or a JID
+//             starting with "#") to post into a group chat (MUC)
+//   server:   optional "host[:port]" when the server isn't reachable under
+//             the JID's domain
+// Always xmpps:// (STARTTLS); the full JID goes in as user so a separate
+// server host doesn't change the account's domain.
+export function xmppAppriseUrl(n = {}) {
+  const jid = String(n.xmppJid || '').trim().replace(/^xmpp:/i, '');
+  const password = String(n.xmppPassword || '');
+  const to = String(n.xmppTo || '').split(/[\s,]+/).map(s => s.trim().replace(/^xmpp:/i, '')).filter(Boolean);
+  const at = jid.indexOf('@');
+  if (at < 1 || at === jid.length - 1 || !password || !to.length) return '';
+  const domain = jid.slice(at + 1).replace(/\/.*$/, ''); // drop a /resource
+  let server = String(n.xmppServer || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  const host = server || domain;
+  const enc = s => encodeURIComponent(s);
+  const target = t => (t.startsWith('#') ? '%23' + enc(t.slice(1)) : enc(t));
+  return `xmpps://${enc(jid.replace(/\/.*$/, ''))}:${enc(password)}@${host}/${to.map(target).join('/')}`;
+}
+
 // All apprise target URLs for an `effective.notifications` object.
 export function notifyTargets(n = {}) {
   const urls = splitNotifyUrls(n.notify);
   const mx = matrixAppriseUrl(n);
   if (mx) urls.push(mx);
+  const xm = xmppAppriseUrl(n);
+  if (xm) urls.push(xm);
   return urls;
 }
 

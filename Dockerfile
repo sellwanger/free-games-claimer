@@ -120,7 +120,8 @@ RUN apt-get update \
     # version comes from `dpkg -l novnc`; the JSON below just satisfies
     # the fetch with a recognizable string.
     && printf '%s\n' '{"name":"novnc","version":"1.3.0-feldorn-shim","description":"Minimal package.json shim — silences a 404 in noVNC ui.js. Real version: dpkg -l novnc."}' > /usr/share/novnc/package.json \
-    && pip install apprise --break-system-packages --no-cache-dir
+    # slixmpp: apprise's XMPP notifications (fork addition)
+    && pip install apprise slixmpp --break-system-packages --no-cache-dir
 
 WORKDIR /fgc
 COPY package*.json ./
