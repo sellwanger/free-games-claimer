@@ -1,7 +1,7 @@
 // Matrix target URL building + NOTIFY merge (fork addition).
 // Run with: node test/notify-targets.js
 import assert from 'node:assert/strict';
-import { matrixAppriseUrl, xmppAppriseUrl, notifyTargets, notifyTargetsString } from '../src/notify-targets.js';
+import { matrixAppriseUrl, xmppAppriseUrl, telegramAppriseUrl, notifyTargets, notifyTargetsString } from '../src/notify-targets.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -60,6 +60,26 @@ t('notifyTargets: Matrix and XMPP together, each optional', () => {
   const xm = { xmppJid: 'b@x.example', xmppPassword: 'pw', xmppTo: 's@x.example' };
   assert.deepEqual(notifyTargets({ ...mx, ...xm }), ['matrixs://t@m.example/!r%3Am.example', 'xmpps://b%40x.example:pw@x.example/s%40x.example']);
   assert.deepEqual(notifyTargets(xm), ['xmpps://b%40x.example:pw@x.example/s%40x.example']);
+});
+
+t('Telegram: invalid token or no chat gives no URL', () => {
+  assert.equal(telegramAppriseUrl({}), '');
+  assert.equal(telegramAppriseUrl({ telegramToken: '123:abc' }), '');
+  assert.equal(telegramAppriseUrl({ telegramToken: 'not-a-token', telegramChatId: '1' }), '');
+});
+
+t('Telegram: user, group topic and @channel; "bot" prefix tolerated', () => {
+  assert.equal(
+    telegramAppriseUrl({ telegramToken: 'bot123456789:AAH_dq-Tc', telegramChatId: '987654321, -1001234567890:42 @mychannel' }),
+    'tgram://123456789:AAH_dq-Tc/987654321/-1001234567890:42/%40mychannel');
+});
+
+t('notifyTargets: Matrix, XMPP and Telegram together', () => {
+  const n = { matrixHomeserver: 'm.example', matrixRoom: '!r:m.example', matrixToken: 't',
+    xmppJid: 'b@x.example', xmppPassword: 'pw', xmppTo: 's@x.example',
+    telegramToken: '1:A', telegramChatId: '5' };
+  assert.equal(notifyTargets(n).length, 3);
+  assert.equal(notifyTargets(n)[2], 'tgram://1:A/5');
 });
 
 console.log(`${passed} passed`);

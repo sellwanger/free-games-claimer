@@ -7118,6 +7118,12 @@ function paintSettings() {
         fieldRow('notifications.xmppServer', 'Server (optional)',
           { hint: 'Only if your server is not reachable under the domain of the JID: host or host:port, e.g. xmpp.example.org:5222. Connections always use STARTTLS.' })
       ) +
+      settingGroup('Telegram',
+        fieldRow('notifications.telegramToken', 'Bot token',
+          { hint: 'Token of your Telegram bot, e.g. 123456789:AAH... Create a bot by messaging @BotFather in Telegram and sending /newbot. Leave empty to turn Telegram off.' }) +
+        fieldRow('notifications.telegramChatId', 'Chat ID',
+          { hint: 'Where the bot writes, several separated by commas: your own user ID (e.g. 987654321; send /start to the bot first, then ask @userinfobot for your ID), a group or channel ID (-100...) with the bot added as member, a public channel as @name, or -100...:42 for one topic of a forum group.' })
+      ) +
       settingGroup('Verbosity',
         fieldRow('notifications.notifyLevel', 'Notification level',
           { options: [
