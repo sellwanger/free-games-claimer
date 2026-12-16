@@ -13,6 +13,25 @@ const FAIL_RE = /^\s*✗\s+(.*)$/;
 // "found in library" and other ✓ status lines are left out.
 const CLAIM_RE = /—\s+claimed\b|—\s+claimed and redeemed\b/i;
 
+// Status lines of the coin collectors, which report their result as plain
+// console lines instead of "— claimed" items. Matched in whatever section
+// is current, so they only need the line text. Values that the runner
+// couldn't read come out as NaN/null and are ignored.
+const DETAIL_RES = [
+  [/^\s*Collected coins for today!/, d => { d.collected = true; }],
+  [/^\s*No more coins to collect today!/, d => { d.alreadyCollected = true; }],
+  [/^\s*Total \(coins\):\s*([\d.,]+)\s*$/, (d, m) => { d.balance = num(m[1]); }],
+  [/^\s*Streak \(days\):\s*(\d+)\s*$/, (d, m) => { d.streak = num(m[1]); }],
+  [/^\s*Tomorrow \(coins\):\s*(\d+)\s*$/, (d, m) => { d.tomorrow = num(m[1]); }],
+  [/^\s*Missions:\s*(\d+) done, \+(\d+) coins/, (d, m) => { d.missions = num(m[1]); d.missionCoins = num(m[2]); }],
+  [/^\s*Quiz:\s*(.+)$/, (d, m) => { d.quiz = m[1].trim(); }],
+];
+const num = v => { const n = Number(String(v).replace(/[.,](?=\d{3}\b)/g, '')); return Number.isFinite(n) ? n : null; };
+const fmtNum = n => Number(n).toLocaleString('en-US');
+
+// Services whose "claimed" is a daily check-in, not a game.
+const CHECKIN_IDS = new Set(['aliexpress', 'joybuy']);
+
 const MAX_ITEMS = 10;   // per service and kind
 const MAX_LEN = 160;    // per line
 
@@ -23,7 +42,7 @@ export function createRunCollector() {
   const services = new Map(); // key -> { name, id, claimed[], failed[], fields{} }
   let current = null;
   const get = key => {
-    if (!services.has(key)) services.set(key, { name: key, id: null, claimed: [], failed: [], fields: null });
+    if (!services.has(key)) services.set(key, { name: key, id: null, claimed: [], failed: [], fields: null, details: {} });
     return services.get(key);
   };
   return {
@@ -40,6 +59,10 @@ export function createRunCollector() {
         return;
       }
       if (!current) return;
+      for (const [re, set] of DETAIL_RES) {
+        const dm = re.exec(l);
+        if (dm) { set(current.details, dm); return; }
+      }
       const ok = OK_RE.exec(l);
       if (ok && CLAIM_RE.test(ok[1]) && current.claimed.length < MAX_ITEMS) { current.claimed.push(clip(ok[1].trim())); return; }
       const fail = FAIL_RE.exec(l);
@@ -56,6 +79,20 @@ const fmtDuration = sec => {
   return m < 90 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
+// One line for a coin collector from its status lines, or null.
+function detailLine(d) {
+  const has = v => typeof v === 'number';
+  const parts = [];
+  if (d.collected) parts.push('✓ daily coins collected');
+  else if (d.alreadyCollected) parts.push('daily coins already collected');
+  if (has(d.missions) && d.missions > 0) parts.push(`${fmtNum(d.missions)} missions (+${fmtNum(d.missionCoins || 0)} coins)`);
+  if (d.quiz) parts.push(`quiz: ${d.quiz}`);
+  if (has(d.balance)) parts.push(`balance ${fmtNum(d.balance)} coins`);
+  if (has(d.streak)) parts.push(`${fmtNum(d.streak)}-day streak`);
+  if (has(d.tomorrow)) parts.push(`+${fmtNum(d.tomorrow)} tomorrow`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 // Returns null when nothing should be sent for this mode, else { title, html }.
 //   mode: 'always' | 'activity' (only when something was claimed or failed)
 export function buildRunSummary({ services, agg = {}, mode = 'always', source = null, durationSec = null, exitCode = 0, titlePrefix = 'Free Games Claimer', nameFor = id => id, serviceNames = null }) {
@@ -65,7 +102,12 @@ export function buildRunSummary({ services, agg = {}, mode = 'always', source = 
   const anyFailLine = services.some(s => s.failed.length);
   if (mode === 'activity' && !claimed && !failed && !anyFailLine && exitCode === 0) return null;
 
-  const totals = [`${claimed} claimed`];
+  // A coin check-in is counted as "claimed" by its runner; keep it apart
+  // from games so "1 claimed" doesn't suggest a new game.
+  const checkins = services.filter(sv => sv.id && CHECKIN_IDS.has(sv.id)).reduce((n, sv) => n + (sv.fields?.claimed || 0), 0);
+  const games = Math.max(0, claimed - checkins);
+  const totals = [`${games} game${games === 1 ? '' : 's'} claimed`];
+  if (checkins) totals.push(`${checkins} daily check-in${checkins === 1 ? '' : 's'}`);
   if (failed) totals.push(`${failed} failed`);
   if (agg.alreadyOwned) totals.push(`${agg.alreadyOwned} already owned`);
   if (agg.skipped) totals.push(`${agg.skipped} skipped`);
@@ -83,7 +125,13 @@ export function buildRunSummary({ services, agg = {}, mode = 'always', source = 
     const name = s.id ? (nameFor(s.id) || s.name) : s.name;
     const lines = [];
     for (const c of s.claimed) lines.push(`✓ ${esc(c)}`);
+    const det = detailLine(s.details || {});
+    if (det) lines.push(esc(det));
     for (const f of s.failed) lines.push(`✗ ${esc(f)}`);
+    // Claimed per the runner's own count, but no item line to show (a
+    // runner that doesn't log "— claimed"): at least say how many.
+    const counted = s.fields?.claimed || 0;
+    if (!s.claimed.length && !det && counted > 0) lines.unshift(`✓ ${counted} claimed`);
     if (!lines.length) {
       const owned = s.fields?.alreadyOwned;
       lines.push(s.fields ? `nothing new${owned ? ` (${owned} already owned)` : ''}` : 'did not finish');
