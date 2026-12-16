@@ -8,7 +8,11 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 **New: Matrix notifications in Settings → Notifications.**
 
-A new *Matrix* group takes your homeserver, the room (alias or room ID) and either an access token or a user and password. From that the claimer builds an apprise Matrix target and sends every notification there in addition to the Apprise URLs above it, the test button included. The same values can come from `MATRIX_HOMESERVER`, `MATRIX_ROOM`, `MATRIX_TOKEN`, `MATRIX_USER` and `MATRIX_PASSWORD`. Token and password are masked like the Apprise URLs. Use a dedicated bot account and invite it to the room once.
+A new *Matrix* group takes your homeserver, the room (alias or room ID) and the access token of the sending account. From that the claimer builds an apprise Matrix target and sends every notification there in addition to the Apprise URLs above it, the test button included. The same values can come from `MATRIX_HOMESERVER`, `MATRIX_ROOM` and `MATRIX_TOKEN`. The token is masked like the Apprise URLs. There is deliberately no user/password login: apprise would log in again for every message and leave a new device session each time. Use a dedicated bot account and invite it to the room once.
+
+**New: run summary after every run (Settings → Notifications → Run summary).**
+
+Until now there was no message for a run as a whole: each service only notified when it claimed or failed something, and with the *Actions Required* level even the successful claims stayed silent. With *After every run* (`NOTIFY_RUN_SUMMARY=always`) the panel sends one message when a claim run ends, scheduled or Run Now: the totals, then for each service the games it claimed, any failures, "nothing new" or "did not finish" if a service stopped before its summary. *Only when something was claimed or failed* (`activity`) skips quiet runs. The summary goes to all targets (Apprise URLs and Matrix) and is sent regardless of the notification level, except *Off*. Off by default.
 
 **Removed: AliExpress, FAB, Joybuy and Microsoft Rewards (desktop + mobile).**
 

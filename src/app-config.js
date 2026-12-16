@@ -140,13 +140,20 @@ export const CONFIG_SCHEMA = [
   { path: 'notifications.notifyTitle',       env: 'NOTIFY_TITLE',               type: 'string',  default: '' },
   { path: 'notifications.attachScreenshots', env: 'NOTIFY_ATTACH_SCREENSHOTS',  type: 'boolean', default: true, coerce: toBoolDefaultTrue },
   // Matrix (fork addition): built into an apprise matrix(s):// URL and sent
-  // alongside the NOTIFY URLs (src/notify-targets.js). Access token is
-  // preferred; user + password works too.
+  // alongside the NOTIFY URLs (src/notify-targets.js). Access token only —
+  // a password login would create a new device session on every message.
   { path: 'notifications.matrixHomeserver',  env: 'MATRIX_HOMESERVER',          type: 'string',  default: '' },
   { path: 'notifications.matrixRoom',        env: 'MATRIX_ROOM',                type: 'string',  default: '' },
   { path: 'notifications.matrixToken',       env: 'MATRIX_TOKEN',               type: 'string',  default: '', sensitive: true },
-  { path: 'notifications.matrixUser',        env: 'MATRIX_USER',                type: 'string',  default: '' },
-  { path: 'notifications.matrixPassword',    env: 'MATRIX_PASSWORD',            type: 'string',  default: '', sensitive: true },
+  // Run summary (fork addition): one notification at the end of every claim
+  // run, sent by the panel (src/run-summary.js). Independent of the
+  // notification level, except 'off'. off | always | activity.
+  { path: 'notifications.runSummary',        env: 'NOTIFY_RUN_SUMMARY',         type: 'string',  default: 'off',
+    coerce: v => {
+      const s = String(v || '').toLowerCase().trim();
+      return s === 'always' || s === 'activity' ? s : (s === '1' || s === 'true' ? 'always' : 'off');
+    },
+    validate: v => (v === 'off' || v === 'always' || v === 'activity') ? null : 'expected off, always, or activity' },
   // Captcha-event notification priority — sent when a claim run hits a
   // captcha and you need to solve it interactively. Default 'high' so
   // these break through Do-Not-Disturb / quiet hours; the prompt is

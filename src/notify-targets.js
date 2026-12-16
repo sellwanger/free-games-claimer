@@ -11,19 +11,17 @@ export function splitNotifyUrls(raw) {
 
 // Build an apprise Matrix URL from the Settings → Notifications → Matrix
 // fields, or '' when Matrix isn't fully configured.
-//   homeserver: "matrix.example.org", "https://matrix.example.org",
+//   homeserver: "matrix.org", "https://matrix.example.org",
 //               "matrix.example.org:8448" or "http://localhost:8008"
 //   room:       "#alias:example.org" or "!roomid:example.org"
 //               (several rooms comma/space separated)
-//   token:      access token (preferred) — otherwise user + password
+//   token:      access token of the sending account
 // https (matrixs://) unless the homeserver explicitly says http://.
 export function matrixAppriseUrl(n = {}) {
   let hs = String(n.matrixHomeserver || '').trim();
   const rooms = String(n.matrixRoom || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
   const token = String(n.matrixToken || '').trim();
-  const user = String(n.matrixUser || '').trim();
-  const password = String(n.matrixPassword || '');
-  if (!hs || !rooms.length || (!token && !(user && password))) return '';
+  if (!hs || !rooms.length || !token) return '';
   let scheme = 'matrixs';
   const m = /^(https?):\/\//i.exec(hs);
   if (m) {
@@ -33,10 +31,7 @@ export function matrixAppriseUrl(n = {}) {
   hs = hs.replace(/\/.*$/, ''); // host[:port] only
   if (!hs) return '';
   const enc = s => encodeURIComponent(s);
-  // A bare @user:server works too; apprise wants just the localpart.
-  const localpart = user.replace(/^@/, '').replace(/:.*$/, '');
-  const auth = token ? enc(token) : `${enc(localpart)}:${enc(password)}`;
-  return `${scheme}://${auth}@${hs}/${rooms.map(enc).join('/')}`;
+  return `${scheme}://${enc(token)}@${hs}/${rooms.map(enc).join('/')}`;
 }
 
 // All apprise target URLs for an `effective.notifications` object.
