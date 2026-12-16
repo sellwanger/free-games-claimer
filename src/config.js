@@ -1,6 +1,7 @@
 import * as dotenv from 'dotenv';
 import { dataDir } from './util.js';
 import { describeConfig } from './app-config.js';
+import { notifyTargetsString } from './notify-targets.js';
 
 dotenv.config({ path: 'data/config.env', quiet: true }); // loads env vars from file - will not set vars that are already set, i.e., can overwrite values from file by prefixing, e.g., VAR=VAL node ...
 
@@ -81,7 +82,7 @@ export const cfg = {
   // PUBLIC_URL is the full external URL used in notifications so the user can tap straight in.
   base_path: (process.env.BASE_PATH || '').replace(/^(?!$)(?!\/)/, '/').replace(/\/+$/, ''), // empty or "/leading-no-trailing"
   public_url: (pnl.publicUrl || '').replace(/\/+$/, ''),
-  notify: notif.notify || undefined, // apprise notification services
+  notify: notifyTargetsString(notif) || undefined, // apprise notification services: NOTIFY URLs + Matrix fields (src/notify-targets.js)
   notify_title: notif.notifyTitle || undefined, // apprise notification title
   notify_attach_screenshots: notif.attachScreenshots ?? true, // attach latest screenshot to failure notifications
   // Notification verbosity (#31): 'all' | 'actions' | 'off'. Default 'all'

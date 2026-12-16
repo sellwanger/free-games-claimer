@@ -6,6 +6,14 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ## Fork changes (sellwanger) — on top of 2.13.4
 
+**New: Matrix notifications in Settings → Notifications.**
+
+A new *Matrix* group takes your homeserver, the room (alias or room ID) and either an access token or a user and password. From that the claimer builds an apprise Matrix target and sends every notification there in addition to the Apprise URLs above it, the test button included. The same values can come from `MATRIX_HOMESERVER`, `MATRIX_ROOM`, `MATRIX_TOKEN`, `MATRIX_USER` and `MATRIX_PASSWORD`. Token and password are masked like the Apprise URLs. Use a dedicated bot account and invite it to the room once.
+
+**Removed: AliExpress, FAB, Joybuy and Microsoft Rewards (desktop + mobile).**
+
+They no longer show up anywhere in the panel (Sessions, Settings → Services, Stats, Run picker, Schedule), the scheduler never starts them, and the Microsoft Rewards scheduler stays off. Their runner files are still in the repository, unused, so merging upstream releases stays conflict-free. The list is `REMOVED_SITE_IDS` in `src/sites.js`.
+
 **New: `FGC_REGION=de` runs Prime Gaming and Epic Games on the German sites.**
 
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).

@@ -139,6 +139,14 @@ export const CONFIG_SCHEMA = [
   { path: 'notifications.notify',            env: 'NOTIFY',                     type: 'string',  default: '', sensitive: true },
   { path: 'notifications.notifyTitle',       env: 'NOTIFY_TITLE',               type: 'string',  default: '' },
   { path: 'notifications.attachScreenshots', env: 'NOTIFY_ATTACH_SCREENSHOTS',  type: 'boolean', default: true, coerce: toBoolDefaultTrue },
+  // Matrix (fork addition): built into an apprise matrix(s):// URL and sent
+  // alongside the NOTIFY URLs (src/notify-targets.js). Access token is
+  // preferred; user + password works too.
+  { path: 'notifications.matrixHomeserver',  env: 'MATRIX_HOMESERVER',          type: 'string',  default: '' },
+  { path: 'notifications.matrixRoom',        env: 'MATRIX_ROOM',                type: 'string',  default: '' },
+  { path: 'notifications.matrixToken',       env: 'MATRIX_TOKEN',               type: 'string',  default: '', sensitive: true },
+  { path: 'notifications.matrixUser',        env: 'MATRIX_USER',                type: 'string',  default: '' },
+  { path: 'notifications.matrixPassword',    env: 'MATRIX_PASSWORD',            type: 'string',  default: '', sensitive: true },
   // Captcha-event notification priority — sent when a claim run hits a
   // captcha and you need to solve it interactively. Default 'high' so
   // these break through Do-Not-Disturb / quiet hours; the prompt is
