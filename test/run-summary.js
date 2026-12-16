@@ -46,7 +46,7 @@ t('collects claims and failures per service, ignores "already" lines', () => {
 t('always: totals, per-service lines, nothing new, did not finish', () => {
   const m = buildRunSummary({ services: collect(LOG), agg, mode: 'always', source: 'scheduler', durationSec: 245, nameFor: id => names[id], serviceNames: new Set(Object.values(names)) });
   assert.equal(m.title, 'Free Games Claimer — run finished with errors');
-  assert.match(m.html, /^<b>Run complete<\/b> \(scheduler, 4 min\): 3 claimed, 1 failed, 5 already owned/);
+  assert.match(m.html, /^<b>Run complete<\/b> \(scheduler, 4 min\): 3 games claimed, 1 failed, 5 already owned/);
   assert.match(m.html, /<b>Prime Gaming<\/b><br>✓ Foo Quest — claimed!<br>✓ Bar Saga/);
   assert.match(m.html, /<b>Epic Games<\/b><br>✓ Baz Runner — claimed!<br>✗ CTA button never loaded/);
   assert.match(m.html, /<b>GOG<\/b><br>nothing new/);
@@ -85,6 +85,47 @@ t('HTML in titles is escaped, long lines clipped', () => {
   const m = buildRunSummary({ services: c.services(), agg: { claimed: 1 }, mode: 'always' });
   assert.ok(m.html.includes('&lt;b&gt;Evil&lt;/b&gt; &amp; Co'));
   assert.ok(c.services()[0].claimed[0].length <= 160);
+});
+
+t('AliExpress check-in: details instead of "nothing new", counted as check-in not game', () => {
+  const ae = `─── AliExpress (v2.4) ───
+Checking coins...
+Total (coins): 1234
+Collecting coins...
+Collected coins for today!
+Streak (days): 12
+Tomorrow (coins): 5
+Total (€): 0,12 €
+Doing missions...
+Quiz: right answer, +3 coins
+Missions: 4 done, +23 coins
+  Summary: 1 claimed, 0 skipped, 1234 coins
+  [run] service=aliexpress ok claimed=1 skipped=0 coins=1234
+`;
+  const m = buildRunSummary({ services: collect(ae), agg: { services: 1, claimed: 1, skipped: 0, coins: 1234 }, mode: 'always', source: 'panel', durationSec: 23, nameFor: id => ({ aliexpress: 'AliExpress' })[id] });
+  assert.match(m.html, /^<b>Run complete<\/b> \(panel, 23s\): 0 games claimed, 1 daily check-in/);
+  assert.match(m.html, /<b>AliExpress<\/b><br>✓ daily coins collected · 4 missions \(\+23 coins\) · quiz: right answer, \+3 coins · balance 1,234 coins · 12-day streak · \+5 tomorrow/);
+  assert.ok(!m.html.includes('nothing new'));
+});
+
+t('AliExpress already collected, unread values (NaN) skipped', () => {
+  const ae = `─── AliExpress (v2.4) ───
+Total (coins): 1240
+No more coins to collect today!
+Streak (days): NaN
+  [run] service=aliexpress ok claimed=0 skipped=0 coins=1240
+`;
+  const m = buildRunSummary({ services: collect(ae), agg: { services: 1, claimed: 0 }, mode: 'always', nameFor: () => 'AliExpress' });
+  assert.match(m.html, /AliExpress<\/b><br>daily coins already collected · balance 1,240 coins$/);
+  assert.equal(buildRunSummary({ services: collect(ae), agg: { claimed: 0 }, mode: 'activity' }), null);
+});
+
+t('runner without "— claimed" lines still shows its count', () => {
+  const c = createRunCollector();
+  ['─── Steam (v2.1) ───', '  [run] service=steam ok claimed=2 skipped=0'].forEach(l => c.line(l));
+  const m = buildRunSummary({ services: c.services(), agg: { claimed: 2 }, mode: 'always', nameFor: () => 'Steam' });
+  assert.match(m.html, /2 games claimed/);
+  assert.match(m.html, /<b>Steam<\/b><br>✓ 2 claimed/);
 });
 
 console.log(`${passed} passed`);
