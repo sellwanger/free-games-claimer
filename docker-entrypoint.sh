@@ -75,7 +75,9 @@ echo "  Free Games Claimer"
 # Fork: version from package.json; commit only when known (CI build arg or a
 # .git dir — an image built from a git URL context has neither).
 PKG_VERSION=$(node -p "require('/fgc/package.json').version" 2>/dev/null || echo "unknown")
-REV="${COMMIT:-$(git -C /fgc rev-parse --short HEAD 2>/dev/null)}"
+# `|| true`: this script runs under set -e, and git fails when the image has
+# no .git (built from a git URL) — without it the container exits right here.
+REV="${COMMIT:-$(git -C /fgc rev-parse --short HEAD 2>/dev/null || true)}"
 echo "  Version: ${PKG_VERSION}${REV:+ (${REV})}"
 echo "  Source:  ${FGC_SOURCE_URL:-https://github.com/sellwanger/free-games-claimer}"
 [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && echo "  Branch:  ${BRANCH}"
