@@ -69,6 +69,23 @@ volumes:
 
 ---
 
+## Unraid
+
+The repository ships an Unraid template at [`unraid/free-games-claimer.xml`](../unraid/free-games-claimer.xml). To install it:
+
+1. On the Unraid console, download it into the user templates folder:
+   ```sh
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-free-games-claimer.xml \
+     https://raw.githubusercontent.com/sellwanger/free-games-claimer/main/unraid/free-games-claimer.xml
+   ```
+2. In the web UI go to **Docker → Add Container** and pick **free-games-claimer** from the template list.
+3. Fill in whatever you need and click **Apply**. Every variable is optional; credentials, `PUID`/`PGID` and the reverse-proxy settings are under **Show more settings**.
+4. Open the WebUI (port 7080) and log in to each store in the **Sessions** tab.
+
+The template already sets `--shm-size=1g` under *Extra Parameters* (same as `shm_size` in the compose file). Leave it in: Chromium stalls or crashes with Docker's default 64 MB.
+
+---
+
 ## Keeping the image up to date
 
 There are two complementary mechanisms:

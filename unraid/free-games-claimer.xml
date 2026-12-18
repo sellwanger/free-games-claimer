@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>free-games-claimer</Name>
+  <Repository>ghcr.io/sellwanger/free-games-claimer:latest</Repository>
+  <Registry>https://github.com/users/sellwanger/packages/container/package/free-games-claimer</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/sellwanger/free-games-claimer/issues</Support>
+  <Project>https://github.com/sellwanger/free-games-claimer</Project>
+  <ReadMe>https://github.com/sellwanger/free-games-claimer/blob/main/docs/CONFIGURATION.md</ReadMe>
+  <Overview>FreeGamesClaimer is a self-hosted scheduler that claims free games across multiple storefronts on its own. Logs in once via your browser session, then keeps watch: daily checks, captcha-aware pause-and-notify when a human is needed, in-app stats showing what got claimed and what's pending.&#xD;
+&#xD;
+Open the WebUI (port 7080) and log in to each store in the Sessions tab. Most settings can also be changed later in the panel's Settings tab, which takes priority over the variables below. All variables are optional.</Overview>
+  <Category>Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:7080]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/sellwanger/free-games-claimer/main/unraid/free-games-claimer.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/sellwanger/free-games-claimer/main/assets/icon-256.png</Icon>
+  <ExtraParams>--shm-size=1g</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="FGC Data" Target="/fgc/data" Default="/mnt/user/appdata/fgc" Mode="rw" Description="Browser profile (logins), claim history, config and screenshots." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/fgc</Config>
+  <Config Name="WebUI" Target="7080" Default="7080" Mode="tcp" Description="Control panel." Type="Port" Display="always" Required="true" Mask="false">7080</Config>
+  <Config Name="noVNC" Target="6080" Default="6080" Mode="tcp" Description="Browser-based VNC, used to solve captchas and log in by hand." Type="Port" Display="always" Required="true" Mask="false">6080</Config>
+
+  <Config Name="Notifications (NOTIFY)" Target="NOTIFY" Default="" Mode="" Description="Apprise URL(s) for claim summaries, login issues and captcha pauses, e.g. tgram://bottoken/ChatID or pover://user@token. Several separated by spaces." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Public URL (PUBLIC_URL)" Target="PUBLIC_URL" Default="" Mode="" Description="Full external URL of the panel, e.g. https://fgc.example.com. Used for clickable links in notifications." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Panel password (PANEL_PASSWORD)" Target="PANEL_PASSWORD" Default="" Mode="" Description="Protects the panel and noVNC with a password. Empty = no login. Can also be set in Settings, Web UI Auth." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Start time (START_TIME)" Target="START_TIME" Default="" Mode="" Description="Daily start time HH:MM (24h) of the claim run, e.g. 08:00." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Interval (LOOP)" Target="LOOP" Default="" Mode="" Description="Interval between claim runs in seconds, e.g. 86400 = daily. Empty = no scheduler (set it in the panel instead)." Type="Variable" Display="always" Required="false" Mask="false"/>
+
+  <Config Name="Notification title (NOTIFY_TITLE)" Target="NOTIFY_TITLE" Default="" Mode="" Description="Optional title for notifications." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Base path (BASE_PATH)" Target="BASE_PATH" Default="" Mode="" Description="URL prefix when the panel runs behind a reverse proxy in a subfolder, e.g. /free-games." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="noVNC URL (NOVNC_URL)" Target="NOVNC_URL" Default="" Mode="" Description="External noVNC URL for split-subdomain proxy setups, e.g. https://browser.example.com. Do not combine with BASE_PATH." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="VNC password (VNC_PASSWORD)" Target="VNC_PASSWORD" Default="" Mode="" Description="Password for the VNC server. Empty = no password." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="PUID" Target="PUID" Default="" Mode="" Description="Run as non-root with this user ID (99 = nobody on Unraid). Empty = root." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PGID" Target="PGID" Default="" Mode="" Description="Group ID for PUID (100 = users on Unraid). Defaults to PUID." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <Config Name="Default email (EMAIL)" Target="EMAIL" Default="" Mode="" Description="Default email for all store logins. Per-store fields below override it." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Default password (PASSWORD)" Target="PASSWORD" Default="" Mode="" Description="Default password for all store logins. Per-store fields below override it." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Epic Games email (EG_EMAIL)" Target="EG_EMAIL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Epic Games password (EG_PASSWORD)" Target="EG_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Epic Games OTP key (EG_OTPKEY)" Target="EG_OTPKEY" Default="" Mode="" Description="TOTP secret for automatic 2FA." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Epic Games parental PIN (EG_PARENTALPIN)" Target="EG_PARENTALPIN" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Prime Gaming email (PG_EMAIL)" Target="PG_EMAIL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Prime Gaming password (PG_PASSWORD)" Target="PG_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Prime Gaming OTP key (PG_OTPKEY)" Target="PG_OTPKEY" Default="" Mode="" Description="TOTP secret for automatic 2FA." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="GOG email (GOG_EMAIL)" Target="GOG_EMAIL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="GOG password (GOG_PASSWORD)" Target="GOG_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Steam email (STEAM_EMAIL)" Target="STEAM_EMAIL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Steam password (STEAM_PASSWORD)" Target="STEAM_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Microsoft email (MS_EMAIL)" Target="MS_EMAIL" Default="" Mode="" Description="Microsoft Rewards account." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Microsoft password (MS_PASSWORD)" Target="MS_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Microsoft OTP key (MS_OTPKEY)" Target="MS_OTPKEY" Default="" Mode="" Description="TOTP secret for automatic 2FA. Not needed for phone push approval." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+</Container>
