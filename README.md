@@ -1,7 +1,7 @@
 # Free Games Claimer
 
 <p align="center">
-<img alt="Free Games Claimer" src="assets/logo.png" width="280" />
+<img alt="Free Games Claimer" src="assets/logo-fork.png" width="280" />
 </p>
 
 A self-hosted scheduler that claims free games across multiple storefronts on its own. Logs in once via your browser session, then keeps watch — daily checks, captcha-aware pause-and-notify when a human is needed, in-app stats showing what got claimed and what's pending.
