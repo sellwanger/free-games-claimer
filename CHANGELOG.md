@@ -10,6 +10,8 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 A new *Matrix* group takes your homeserver, the room (alias or room ID) and the access token of the sending account. From that the claimer builds an apprise Matrix target and sends every notification there in addition to the Apprise URLs above it, the test button included. The same values can come from `MATRIX_HOMESERVER`, `MATRIX_ROOM` and `MATRIX_TOKEN`. The token is masked like the Apprise URLs. There is deliberately no user/password login: apprise would log in again for every message and leave a new device session each time. Use a dedicated bot account and invite it to the room once.
 
+**Start banner names this fork and the real version.** The container log said `Source: https://github.com/vogler/free-games-claimer`, `Version: unknown` and a "build" time that was really the start time. It now shows this repository (override with `FGC_SOURCE_URL`), the version from `package.json` plus the commit when it is known, and for images built locally from the git URL the time the image was built.
+
 **Own logo and panel icons for the fork.** The README shows a new logo (a gamepad wrapped like a gift, "Free Games Claimer") instead of feldorn's castle logo, and the panel uses the same motif, without text, for the icon in its header, the browser tab (favicon) and the home-screen icon. The README logo is a separate file (`assets/logo-fork.png`), so upstream's `assets/logo.png` stays as it is; the panel icons (`assets/icon-*.png`, `assets/favicon.ico`) are replaced in place, because the panel links them by name. `assets/logo-fork.py` draws both (`… icon` for the square icon).
 
 **Run summary shows what a coin check-in brought.**

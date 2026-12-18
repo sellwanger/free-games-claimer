@@ -154,6 +154,9 @@ ARG NOW=""
 ENV COMMIT=${COMMIT}
 ENV BRANCH=${BRANCH}
 ENV NOW=${NOW}
+# Fork: remember when a local build (no NOW build arg, e.g. built from the git
+# URL in compose) was made, for the start banner in docker-entrypoint.sh.
+RUN [ -n "$NOW" ] || date -u '+%Y-%m-%d %H:%M:%S UTC' > /fgc/.build-time
 
 # added by docker/metadata-action using data from GitHub
 # LABEL org.opencontainers.image.title="free-games-claimer" \

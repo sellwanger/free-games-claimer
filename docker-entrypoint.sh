@@ -72,18 +72,19 @@ fi
 
 echo "══════════════════════════════════════════════════"
 echo "  Free Games Claimer"
-if [ -n "$COMMIT" ]; then
-  echo "  Version: ${COMMIT}"
-else
-  LOCAL_COMMIT=$(git -C /fgc rev-parse --short HEAD 2>/dev/null || echo "unknown")
-  echo "  Version: ${LOCAL_COMMIT}"
-fi
-echo "  Source:  https://github.com/vogler/free-games-claimer"
+# Fork: version from package.json; commit only when known (CI build arg or a
+# .git dir — an image built from a git URL context has neither).
+PKG_VERSION=$(node -p "require('/fgc/package.json').version" 2>/dev/null || echo "unknown")
+REV="${COMMIT:-$(git -C /fgc rev-parse --short HEAD 2>/dev/null)}"
+echo "  Version: ${PKG_VERSION}${REV:+ (${REV})}"
+echo "  Source:  ${FGC_SOURCE_URL:-https://github.com/sellwanger/free-games-claimer}"
 [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && echo "  Branch:  ${BRANCH}"
 if [ -n "$NOW" ]; then
   echo "  Build:   $NOW"
+elif [ -s /fgc/.build-time ]; then
+  echo "  Build:   $(cat /fgc/.build-time) (local)"
 else
-  echo "  Build:   $(date -u '+%Y-%m-%d %H:%M:%S UTC') (local)"
+  echo "  Build:   unknown"
 fi
 echo "══════════════════════════════════════════════════"
 
