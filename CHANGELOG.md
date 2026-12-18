@@ -4,7 +4,7 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.4
+## Fork changes (sellwanger) — on top of 2.13.7
 
 **New: Matrix notifications in Settings → Notifications.**
 
@@ -39,6 +39,32 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.7
+
+**AliExpress missions work again on the redesigned coin page.** With missions on (`AE_MISSIONS=1`), every run stopped after a minute with "AliExpress missions stopped: page.waitForResponse: Timeout 60000ms exceeded" and did no missions. The coin page no longer loads its mission list when it opens. It only fetches it when you tap **Earn more coins** (the button that replaces Collect after the check-in), and the button the claimer used to open the mission panel is now the page's help link. The claimer now taps Earn more coins and does the missions from that panel. The check-in itself was never affected.
+
+---
+
+## What's new in 2.13.6
+
+**Microsoft Rewards no longer shows "logged in" for a profile that never signed in.** On a fresh container, both Microsoft Rewards entries on the Sessions tab said "logged in as Microsoft account", because a signed-out profile stays on rewards.bing.com (on its About page) instead of being sent to a login page. The check couldn't simply require the account widget either: the new Rewards dashboard doesn't show that widget even when you are signed in. It now asks the Rewards page for your points balance, which is there whenever you're signed in, on the old and new dashboard alike, and marked as missing when you aren't. A signed-out profile now shows as not logged in, while working sessions still show as logged in. If Microsoft changes that page and the check can't tell, it keeps the old answer, so you won't get false "session expired" alerts.
+
+Reported and first fixed by @thedavidweng in #202 / #203.
+
+---
+
+## What's new in 2.13.5
+
+**Faster, lighter container start when `PUID` is set.** At every start the container re-applied read permissions to its bundled Chromium, even though the image already has them. On Docker's default storage that copied about 390 MB of browser files into each container's own writable layer and could add half a minute to startup on a slow disk. The permissions are now only fixed when the runtime user really can't read or run the browser (for example a custom bind mount), so a normal container's writable layer stays at a few MB.
+
+**No more "Missing X server" after a slow cold start.** The VNC server started its window manager one second after launch, whether or not the display was ready. On a slow start the window manager failed, and the VNC server then shut the whole display down with it, so claim scripts failed with "Missing X server". The window manager now starts only once the display answers, and if the display takes longer than 30 seconds it keeps waiting in the background instead of giving up.
+
+Both found and fixed by @thedavidweng in #207 / #208.
+
+---
 
 ## What's new in 2.13.4
 
