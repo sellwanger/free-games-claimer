@@ -1,6 +1,8 @@
 # Draws assets/logo-fork.png (fork logo, 1024x1024, transparent corners).
 # Needs cairocffi and the fonts "Archivo Black" and "Fira Sans".
 # Run: python3 assets/logo-fork.py assets/logo-fork.png
+#      python3 assets/logo-fork.py <out.png> icon   (square app icon, no text;
+#      the assets/icon-*.png sizes and favicon.ico are scaled from it)
 import math, sys, cairocffi as cairo
 
 S = 1024
@@ -24,19 +26,18 @@ def pad_path(c):
     c.new_sub_path(); c.arc(338, 560, 112, 0, 2 * math.pi)
     c.new_sub_path(); c.arc(686, 560, 112, 0, 2 * math.pi)
 
-def draw(path):
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S)
-    c = cairo.Context(surf)
-    c.set_antialias(cairo.ANTIALIAS_BEST)
-
-    # badge
-    rrect(c, 64, 64, 896, 896, 190)
-    g = cairo.LinearGradient(0, 64, 0, 960)
+def badge(c, x, y, size, radius, border=True):
+    rrect(c, x, y, size, size, radius)
+    g = cairo.LinearGradient(0, y, 0, y + size)
     g.add_color_stop_rgb(0, *NAVY_A); g.add_color_stop_rgb(1, *NAVY_B)
-    c.set_source(g); c.fill_preserve()
-    c.set_source_rgba(1, 1, 1, 0.09); c.set_line_width(6); c.stroke()
+    c.set_source(g)
+    if border:
+        c.fill_preserve()
+        c.set_source_rgba(1, 1, 1, 0.09); c.set_line_width(6); c.stroke()
+    else:
+        c.fill()
 
-    c.save(); c.translate(0, -34)
+def art(c):
     # soft glow behind the pad
     rg = cairo.RadialGradient(512, 500, 20, 512, 500, 380)
     rg.add_color_stop_rgba(0, *TEAL_A, 0.22); rg.add_color_stop_rgba(1, *TEAL_A, 0)
@@ -81,6 +82,24 @@ def draw(path):
     c.arc(512, 352, 30, 0, 2 * math.pi); c.set_source_rgb(*PINK_D); c.fill()
     c.arc(512, 348, 22, 0, 2 * math.pi); c.set_source_rgb(*PINK); c.fill()
 
+
+def draw(path, mode='logo'):
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S)
+    c = cairo.Context(surf)
+    c.set_antialias(cairo.ANTIALIAS_BEST)
+
+    if mode == 'icon':
+        # app icon / favicon: badge fills the canvas, no text, art enlarged
+        badge(c, 0, 0, S, 230, border=False)
+        c.save(); c.translate(512, 524); c.scale(1.33, 1.33); c.translate(-512, -471)
+        art(c)
+        c.restore()
+        surf.write_to_png(path)
+        return
+
+    badge(c, 64, 64, 896, 190)
+    c.save(); c.translate(0, -34)
+    art(c)
     c.restore()
 
     # text
@@ -100,4 +119,4 @@ def draw(path):
 
     surf.write_to_png(path)
 
-draw(sys.argv[1])
+draw(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'logo')
