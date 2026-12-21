@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dataDir } from './util.js';
 import { describeConfig } from './app-config.js';
 
-const REPO_OWNER = 'feldorn';
+const REPO_OWNER = 'sellwanger';
 const REPO_NAME  = 'free-games-claimer';
 const API_ROOT   = 'https://api.github.com';
 const USER_AGENT = 'free-games-claimer/gh-watch';

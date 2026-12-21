@@ -8,6 +8,8 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 **Update check follows this fork.** The header pill compared your version with feldorn's releases, so it announced feldorn versions that no image of this fork contained yet, and its links led to feldorn's repository. It now polls this repository's version tags. Each new version on `main` gets its `vX.Y.Z` tag and a GitHub release (notes from this changelog) automatically once its image is built, so the pill appears only when there is something to pull. The *Repo*, *What's new*, *Issues* and *Discussions* links at the bottom of the panel and the reverse-proxy docs link in Settings point here as well.
 
+**No more links or requests to feldorn's repository.** The panel's *Share to GitHub* error report opens a new issue here, the GitHub reply alerts (`GH_USERNAME`) poll this repository's issues, the FreeGameFindings requests name this repository in their User-Agent, and the compose file and install docs use `ghcr.io/sellwanger/free-games-claimer`. Links to upstream issues that explain past fixes, and the credits in the README, stay as they are.
+
 **Prime cookie import keeps the German Luna address.** Upstream 2.13.11 refreshes the Luna base URL from the saved settings before cookie import, Check and login. With `FGC_REGION=de` and no explicit Luna base URL this would have reset it to luna.amazon.com; it now resolves the same way as at startup (luna.amazon.de).
 
 **New: Matrix notifications in Settings → Notifications.**

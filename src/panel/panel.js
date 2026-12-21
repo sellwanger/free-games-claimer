@@ -5012,7 +5012,7 @@ ${THEME_ROOT_CSS}
   <div class="ghuser-modal-card">
     <div class="ghuser-modal-title" id="ghUserModalTitle">Get replies in-app? (one-time setup)</div>
     <div class="ghuser-modal-body">
-      <p>Enter your GitHub username and this panel will poll your issues in <code>feldorn/free-games-claimer</code> once a day and surface new reply activity in the Alerts tab. No token required — polling is anonymous against a public repo.</p>
+      <p>Enter your GitHub username and this panel will poll your issues in <code>sellwanger/free-games-claimer</code> once a day and surface new reply activity in the Alerts tab. No token required — polling is anonymous against a public repo.</p>
       <p class="ghuser-modal-help">Skip to submit anonymously. You can enable this later under Settings → Environment → <code>GH_USERNAME</code>.</p>
       <input type="text" id="ghUserInput" placeholder="your-github-username" maxlength="39" autocomplete="off" spellcheck="false" />
       <div class="ghuser-modal-msg" id="ghUserModalMsg"></div>
@@ -5818,7 +5818,7 @@ async function diagBannerShare(fingerprint) {
   bodyLines.push('');
   bodyLines.push('<!-- Add any additional context here, e.g. what you were doing when this happened, recent changes, etc. -->');
   const body = bodyLines.join('\\n');
-  const url = 'https://github.com/feldorn/free-games-claimer/issues/new?title=' +
+  const url = 'https://github.com/sellwanger/free-games-claimer/issues/new?title=' +
     encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
   openShareUrlWithGithubPrompt(url);
   // Mark as shared regardless of whether the user actually submits on
@@ -6261,7 +6261,7 @@ async function shareDiagnosticsEntry(fingerprint) {
   bodyLines.push('');
   bodyLines.push('<!-- Add any additional context here, e.g. what you were doing when this happened, recent changes, etc. -->');
   const body = bodyLines.join('\\n');
-  const url = 'https://github.com/feldorn/free-games-claimer/issues/new?title=' +
+  const url = 'https://github.com/sellwanger/free-games-claimer/issues/new?title=' +
     encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
   openShareUrlWithGithubPrompt(url);
   await fetch(BASE_PATH + '/api/diagnostics/decide', {

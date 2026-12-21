@@ -27,7 +27,7 @@ const PKG_VERSION = (() => {
     return JSON.parse(readFileSync(pkgPath, 'utf8')).version || '0.0.0';
   } catch { return '0.0.0'; }
 })();
-const USER_AGENT = `free-games-claimer/${PKG_VERSION} (https://github.com/feldorn/free-games-claimer)`;
+const USER_AGENT = `free-games-claimer/${PKG_VERSION} (https://github.com/sellwanger/free-games-claimer)`;
 
 const API_URL = 'https://www.reddit.com/r/FreeGameFindings/new.json?limit=100';
 
