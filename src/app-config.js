@@ -472,7 +472,7 @@ export const ENV_DISPLAY = [
   { env: 'PANEL_THEME',    category: 'panel',  label: 'Panel theme',
     note: 'Theme id used when none is picked in Settings → Appearance (e.g. default, minimal-dark, or a file name from data/themes/). See docs/THEMES.md.' },
   { env: 'UPDATE_CHECK',   category: 'panel',  label: 'Update-check (set 0 to disable)',
-    note: 'Polls https://api.github.com/repos/feldorn/free-games-claimer/releases/latest every 6h and shows a header pill when a newer image is published. Manual `docker pull` + restart still required — we never call the host docker socket. Default enabled; set UPDATE_CHECK=0 for offline / air-gapped deployments.' },
+    note: 'Polls https://api.github.com/repos/sellwanger/free-games-claimer/releases/latest (falling back to its version tags) every 6h and shows a header pill when a newer image is published. Manual `docker pull` + restart still required — we never call the host docker socket. Default enabled; set UPDATE_CHECK=0 for offline / air-gapped deployments.' },
   // data paths
   { env: 'BROWSER_DIR',     category: 'paths', label: 'Browser profile dir' },
   { env: 'SCREENSHOTS_DIR', category: 'paths', label: 'Screenshots dir' },

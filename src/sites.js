@@ -172,10 +172,10 @@ const ALL_SITES = [
     subtitle: null,
     script: platformScript('prime-gaming'),
     claimOrder: 2,
-    // Getter so PG_BASE_URL takes effect at access time. Reads on each
-    // cookie-import (src/panel/panel.js#deriveTargetHost) and each
-    // panel-opened browser-login — both happen long after module load,
-    // so this resolves to the live cfg value without a restart.
+    // Getter so the Luna base URL is read at access time. cfg is a
+    // module-load snapshot, so the panel refreshes cfg.pg_base_url from the
+    // live config (syncLiveSiteUrls in src/panel/panel.js) before its cookie
+    // import, Check and login browser use this (#211). Runners start fresh.
     get loginUrl() { return `${cfg.pg_base_url}/claims`; },
     get browserDir() { return cfg.dir.browser; },
     contextOptions: null,
@@ -243,7 +243,7 @@ const ALL_SITES = [
   {
     id: 'epic-games',
     name: 'Epic Games',
-    version: '2.5',
+    version: '2.7',
     subtitle: null,
     script: platformScript('epic-games'),
     claimOrder: 3,
@@ -493,7 +493,7 @@ const ALL_SITES = [
   {
     id: 'steam',
     name: 'Steam',
-    version: '2.1',
+    version: '2.2',
     subtitle: null,
     script: platformScript('steam'),
     claimOrder: 4,
@@ -751,7 +751,7 @@ const ALL_SITES = [
   {
     id: 'microsoft',
     name: 'Microsoft Rewards',
-    version: '2.3',
+    version: '2.4',
     subtitle: 'Runs both desktop and mobile sessions in one script.',
     script: platformScript('microsoft'),
     claimOrder: 9,
