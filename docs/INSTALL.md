@@ -9,7 +9,7 @@ How to get Free Games Claimer running — Docker, Docker Compose, bare-metal Nod
 ## Quick Start (Docker)
 
 ```sh
-docker run --rm -it -p 6080:6080 -p 7080:7080 -v fgc:/fgc/data --pull=always ghcr.io/feldorn/free-games-claimer
+docker run --rm -it -p 6080:6080 -p 7080:7080 -v fgc:/fgc/data --pull=always ghcr.io/sellwanger/free-games-claimer
 ```
 
 This starts the container, brings up the control panel on port 7080, and stays running. No claims happen on boot — sign in via the panel first, then either click **Run Now** or set `LOOP` (and optionally `START_TIME`) so the built-in scheduler fires daily on its own.
@@ -39,7 +39,7 @@ If a site's in-container login is too brittle to complete (AliExpress's slider, 
 ```yaml
 services:
   free-games-claimer:
-    image: ghcr.io/feldorn/free-games-claimer
+    image: ghcr.io/sellwanger/free-games-claimer
     container_name: fgc
     ports:
       - "6080:6080"   # noVNC (browser-based VNC viewer)

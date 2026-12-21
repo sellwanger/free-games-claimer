@@ -258,7 +258,7 @@ export const CONFIG_SCHEMA = [
   { path: 'panel.authEnabled',               env: null,                         type: 'boolean', default: false, coerce: toBool, readOnly: true },
   { path: 'panel.passwordHash',              env: null,                         type: 'string',  default: '', sensitive: true, redactEffective: true, readOnly: true },
   // GitHub username for the in-panel reply-alert feature. When set, the
-  // panel polls this user's issues in feldorn/free-games-claimer once a
+  // panel polls this user's issues in sellwanger/free-games-claimer once a
   // day (anonymous REST — no token) and surfaces new comment activity
   // (replies not authored by them, not hidden as spam) as an Alerts-tab
   // section. Opt-in: users are prompted at first Share-to-GitHub click;
@@ -535,7 +535,7 @@ export const ENV_DISPLAY = [
     note: 'Adds a random 0..N minute delay to every scheduled claim-chain start so it does not begin at the same clock minute each day. Default 0 (off). Max 720. Not applied in legacy combined mode (no START_TIME / LOOP, MS window set).' },
   // GitHub integration — reply-alerts for issues you filed via Share-to-GitHub.
   { env: 'GH_USERNAME',   category: 'github', label: 'GitHub username (reply-alerts)',
-    note: 'When set, the panel polls this user\'s issues in feldorn/free-games-claimer once a day (anonymous REST, no token) and surfaces new comment activity as an Alerts-tab section. Opt-in — you\'re prompted at first Share-to-GitHub click; skip to keep unset and the feature stays silently disabled. Change requires a panel restart. Max 39 chars, GitHub-username characters only.' },
+    note: 'When set, the panel polls this user\'s issues in sellwanger/free-games-claimer once a day (anonymous REST, no token) and surfaces new comment activity as an Alerts-tab section. Opt-in — you\'re prompted at first Share-to-GitHub click; skip to keep unset and the feature stays silently disabled. Change requires a panel restart. Max 39 chars, GitHub-username characters only.' },
   // runtime/debug flags
   { env: 'DEBUG',         category: 'debug', label: 'DEBUG' },
   { env: 'DEBUG_NETWORK', category: 'debug', label: 'DEBUG_NETWORK' },
