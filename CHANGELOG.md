@@ -6,7 +6,7 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ## Fork changes (sellwanger) — on top of 2.13.12
 
-**Update check follows this fork.** The header pill compared your version with feldorn's releases, so it announced feldorn versions that no image of this fork contained yet, and its links led to feldorn's repository. It now polls this repository's version tags. Each new version on `main` gets its `vX.Y.Z` tag automatically once its image is built, so the pill appears only when there is something to pull. The *Repo* and *What's new* links in the header point here as well.
+**Update check follows this fork.** The header pill compared your version with feldorn's releases, so it announced feldorn versions that no image of this fork contained yet, and its links led to feldorn's repository. It now polls this repository's version tags. Each new version on `main` gets its `vX.Y.Z` tag and a GitHub release (notes from this changelog) automatically once its image is built, so the pill appears only when there is something to pull. The *Repo* and *What's new* links in the header point here as well.
 
 **Prime cookie import keeps the German Luna address.** Upstream 2.13.11 refreshes the Luna base URL from the saved settings before cookie import, Check and login. With `FGC_REGION=de` and no explicit Luna base URL this would have reset it to luna.amazon.com; it now resolves the same way as at startup (luna.amazon.de).
 

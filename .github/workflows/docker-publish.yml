@@ -82,16 +82,20 @@ jobs:
             BRANCH=${{ github.ref_name }}
             NOW=${{ github.event.head_commit.timestamp }}
 
-  # Fork addition: tag vX.Y.Z (from package.json) once the image for a new
-  # version is pushed from main. The panel's update check polls this repo's
-  # tags, so the header pill only appears when an installable image exists.
-  # Tags pushed with GITHUB_TOKEN don't trigger this workflow again.
+  # Fork addition: tag vX.Y.Z (from package.json) and publish a GitHub
+  # release for it once the image for a new version is pushed from main.
+  # The panel's update check reads this repo's releases (then tags), so the
+  # header pill only appears when an installable image exists. Release
+  # notes = the fork's own section + that version's CHANGELOG section.
+  # Tags/releases made with GITHUB_TOKEN don't trigger this workflow again.
   tag-release:
     needs: build-and-push
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -99,12 +103,30 @@ jobs:
           fetch-depth: 0
 
       - name: Tag version from package.json
+        id: tag
         run: |
           version="v$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
             echo "$version already tagged"
+          else
+            git tag "$version" "$GITHUB_SHA"
+            git push origin "refs/tags/$version"
+            echo "tagged $version at $GITHUB_SHA"
+          fi
+
+      - name: Publish GitHub release
+        run: |
+          version="${{ steps.tag.outputs.version }}"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "release $version already exists"
             exit 0
           fi
-          git tag "$version" "$GITHUB_SHA"
-          git push origin "refs/tags/$version"
-          echo "tagged $version at $GITHUB_SHA"
+          # Sections of CHANGELOG.md are "## ..." headings separated by "---".
+          awk -v ver="${version#v}" '
+            /^## / { keep = ($0 ~ /^## Fork changes/) || ($0 == "## What'"'"'s new in " ver) }
+            /^---$/ { if (keep) print ""; keep = 0; next }
+            keep { print }
+          ' CHANGELOG.md > release-notes.md
+          [ -s release-notes.md ] || echo "See CHANGELOG.md." > release-notes.md
+          gh release create "$version" --verify-tag --title "$version" --notes-file release-notes.md --latest
