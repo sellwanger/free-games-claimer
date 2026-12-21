@@ -48,6 +48,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Fork addition: also tag the main image with the package.json version
+      # (e.g. 2.13.12-fork.1), so a compose file can pin FGC_VERSION. A
+      # raw tag, because the git tag set by tag-release (GITHUB_TOKEN)
+      # doesn't start a build of its own.
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -55,6 +63,7 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.version }},enable={{is_default_branch}}
             type=ref,event=branch
             type=sha,prefix=
             # Date tag (YYYYMMDD) on main branch only — gives users a
