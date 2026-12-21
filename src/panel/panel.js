@@ -4957,9 +4957,9 @@ ${THEME_ROOT_CSS}
   <span class="project-links-sep">·</span>
   <a href="https://github.com/sellwanger/free-games-claimer/blob/main/CHANGELOG.md" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Release notes — see what shipped in each version">What's new</a>
   <span class="project-links-sep">·</span>
-  <a href="https://github.com/feldorn/free-games-claimer/issues" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Report a bug or request a feature">Issues</a>
+  <a href="https://github.com/sellwanger/free-games-claimer/issues" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Report a bug or request a feature">Issues</a>
   <span class="project-links-sep">·</span>
-  <a href="https://github.com/feldorn/free-games-claimer/discussions" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Ask a question or share an idea on Discussions — including new aggregator sources to add">Discussions</a>
+  <a href="https://github.com/sellwanger/free-games-claimer/discussions" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Ask a question or share an idea on Discussions — including new aggregator sources to add">Discussions</a>
 </div>
 <div class="run-picker-modal" id="runPickerModal" role="dialog" aria-modal="true" aria-labelledby="runPickerTitle" style="display:none" onclick="rpBackdropClick(event)">
   <div class="run-picker-card" onclick="event.stopPropagation()">
@@ -6524,7 +6524,7 @@ function renderWebUiAuthSection() {
         logoutBtn +
       '</div>' +
       '<div style="padding:0 12px 12px 12px;color:var(--text-13);font-size:0.9em;line-height:1.45">' +
-        'When auth is enabled, the panel requires a login cookie for every request and also proxies the noVNC browser view under <code>/novnc/*</code> — the same session cookie gates both. Direct <code>:6080</code> port access, if published in your compose, is <b>not</b> gated by this password. Close that port at your firewall or reverse proxy if you don\\'t want it exposed. See <a href="https://github.com/feldorn/free-games-claimer/blob/main/docs/PANEL.md#authentication" target="_blank" rel="noopener">docs/PANEL.md</a> for reverse-proxy examples.' +
+        'When auth is enabled, the panel requires a login cookie for every request and also proxies the noVNC browser view under <code>/novnc/*</code> — the same session cookie gates both. Direct <code>:6080</code> port access, if published in your compose, is <b>not</b> gated by this password. Close that port at your firewall or reverse proxy if you don\\'t want it exposed. See <a href="https://github.com/sellwanger/free-games-claimer/blob/main/docs/PANEL.md#authentication" target="_blank" rel="noopener">docs/PANEL.md</a> for reverse-proxy examples.' +
       '</div>' +
     '</div>';
 
