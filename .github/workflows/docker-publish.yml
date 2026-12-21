@@ -81,3 +81,30 @@ jobs:
             COMMIT=${{ github.sha }}
             BRANCH=${{ github.ref_name }}
             NOW=${{ github.event.head_commit.timestamp }}
+
+  # Fork addition: tag vX.Y.Z (from package.json) once the image for a new
+  # version is pushed from main. The panel's update check polls this repo's
+  # tags, so the header pill only appears when an installable image exists.
+  # Tags pushed with GITHUB_TOKEN don't trigger this workflow again.
+  tag-release:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag version from package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "$version already tagged"
+            exit 0
+          fi
+          git tag "$version" "$GITHUB_SHA"
+          git push origin "refs/tags/$version"
+          echo "tagged $version at $GITHUB_SHA"

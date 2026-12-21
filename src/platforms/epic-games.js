@@ -10,6 +10,7 @@ import { siteVersion } from '#src/sites.js';
 import { getMobileGames } from '#src/epic-games-mobile.js';
 import { checkEpicAccountSession, resumeEpicAccountSwitcher } from '#src/epic-session.js';
 import { waitCtaOrRegionLock } from '#src/epic-region.js';
+import { isEpicProductUrl } from '#src/epic-url.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, resolveGamerPowerHref, unhandledPlatforms as gpUnhandled } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, unhandledPlatforms as fgfUnhandled, cleanTitle as fgfClean } from '#src/freegamefindings.js';
 
@@ -257,6 +258,11 @@ if (cfg.debug_network) {
 }
 
 const notify_games = [];
+// Every per-game failure starts with 'failed' ('failed', 'failed: CTA never
+// loaded', 'failed: blocked by Epic age/content gate', ...). Only the bare
+// 'failed' status was counted, so a game whose page never loaded left the
+// run summary at 0 failed and sent no notification on its own.
+const isFailedStatus = status => typeof status === 'string' && status.startsWith('failed');
 // Last "CTA never loaded" screenshot, attached to the run's failure
 // notification so the user can see what Epic showed instead of a button.
 let ctaFailShot = null;
@@ -536,7 +542,15 @@ try {
       if (cfg.debug) console.debug(`GamerPower (Epic): ${gpEpic.length} entry/entries`);
       for (const entry of gpEpic) {
         const resolved = await resolveGamerPowerHref(context, entry.open_giveaway_url, 'epic-games');
-        if (resolved) {
+        if (resolved && !isEpicProductUrl(resolved)) {
+          // GamerPower links some giveaways to an Epic landing page instead
+          // of a product page: mobile games resolve to /mobile ("Download
+          // Epic Games for Mobile"), which has no Get button. Its slug
+          // ("mobile") matched nothing already queued, so it was claimed as
+          // a game and failed with "CTA never loaded" (#210). The real
+          // product pages come from the mobile collector / Free Now tiles.
+          log.info(`GamerPower → ${entry.title}: ${resolved} is not a product page, skipped`);
+        } else if (resolved) {
           // Some resolved hrefs land on a region-locale subpath
           // (e.g. /en-US/p/) — Epic redirects between locales freely, so
           // we don't normalise.
@@ -1323,7 +1337,7 @@ try {
     skipped: uniqueByTitle('skipped') + uniqueByTitle('unavailable-in-region') + notifyOnlyTitles.size,
     display: 'alreadyOwned',
     alreadyOwned: uniqueByTitle('existed'),
-    failed: uniqueByTitle('failed'),
+    failed: new Set(notify_games.filter(g => isFailedStatus(g.status)).map(g => g.title)).size,
   });
   // v2.12.0 (#148): quality gate aggregate — silent no-op when disabled.
   { const qLine = formatQualityTally(qualityTally); if (qLine) log.info(qLine); }
@@ -1335,11 +1349,11 @@ try {
 } finally {
   if (cfg.time) console.timeEnd('claim all games');
   await db.write();
-  if (notify_games.filter(g => g.status == 'claimed' || g.status == 'failed' || g.status == 'action').length) {
+  if (notify_games.filter(g => g.status == 'claimed' || isFailedStatus(g.status) || g.status == 'action').length) {
     // Tag as 'summary' only when nothing in the list needs user action —
     // failures and capture-required entries promote it back to 'action'
     // so xh43k's "actions only" mode still surfaces them. (#31)
-    const hasActionable = notify_games.some(g => g.status === 'failed' || g.status === 'action');
+    const hasActionable = notify_games.some(g => isFailedStatus(g.status) || g.status === 'action');
     const attach = ctaFailShot && cfg.notify_attach_screenshots !== false ? { screenshot: ctaFailShot } : {};
     await notify(`epic-games (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary', ...attach });
   }

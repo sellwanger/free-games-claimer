@@ -6,7 +6,7 @@ import path from 'node:path';
 import { datetime, notify, jsonDb, normalizeTitle, cleanProfileLocks, readDigestBuffer, markDigestFlushed, stripGpTail, dataDir, rootDir, isNetworkErrorMessage, isNotifyDeliveryErrorMessage } from '#src/util.js';
 import { launchContext } from '#src/browser.js';
 import { epicImportMissingSessionReason } from '#src/epic-session.js';
-import { cfg } from '#src/config.js';
+import { cfg, resolvePgBaseUrl } from '#src/config.js';
 import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH, readConfigFile, writeConfigFile, setByPath as cfgSetByPath, deleteByPath as cfgDeleteByPath } from '#src/app-config.js';
 import { notifyTargets } from '#src/notify-targets.js';
 import { createRunCollector, buildRunSummary } from '#src/run-summary.js';
@@ -358,6 +358,7 @@ async function launchSite(siteId) {
   }
   const site = SITES[siteId];
   if (!site) throw new Error(`Unknown site: ${siteId}`);
+  syncLiveSiteUrls();
 
   console.log(`[${datetime()}] Launching browser for ${site.name}...`);
 
@@ -438,6 +439,7 @@ async function checkSiteStatus(siteId) {
   if (busy) return { error: `Browser profile busy — ${busy}.` };
 
   checkInProgress = true;
+  syncLiveSiteUrls();
   console.log(`[${datetime()}] Checking session status for ${site.name} (headless)...`);
 
   let context;
@@ -478,6 +480,22 @@ async function checkSiteStatus(siteId) {
 // browserDir, then re-runs checkSiteStatus to confirm the session was
 // activated. Used by the Sessions-tab "↑ Cookie" button on each card.
 const COOKIE_MAX_COUNT = 500;
+
+// Prime's loginUrl getter reads cfg.pg_base_url, and cfg is a module-load
+// snapshot. Without this a Luna base URL saved in Settings (e.g.
+// https://luna.amazon.co.uk) never reached the panel's cookie import, Check
+// or login browser until a restart, so the import kept rejecting .amazon.co.uk
+// cookies as "no cookies for luna.amazon.com" (#211). Same normalization as
+// src/config.js (resolvePgBaseUrl, so FGC_REGION=de keeps luna.amazon.de).
+// Called before every panel use of a site's loginUrl.
+function syncLiveSiteUrls() {
+  try {
+    const base = describeConfig().effective?.services?.['prime-gaming']?.baseUrl;
+    cfg.pg_base_url = resolvePgBaseUrl(base);
+  } catch (e) {
+    console.error(`[${datetime()}] could not read Luna base URL from config: ${e.message}`);
+  }
+}
 const COOKIE_MAX_BYTES = 256 * 1024;
 
 function normalizeCookieEntry(c) {
@@ -509,6 +527,7 @@ function normalizeCookieEntry(c) {
 async function importSiteCookies(siteId, rawCookies) {
   const site = SITES[siteId];
   if (!site) throw new Error(`Unknown site: ${siteId}`);
+  syncLiveSiteUrls();
   if (!site.loginUrl) throw new Error(`${site.name} has no login flow — cookie import doesn't apply`);
 
   const busy = browserBusy({ allowActiveBrowser: true });
@@ -543,7 +562,13 @@ async function importSiteCookies(siteId, rawCookies) {
   });
   if (!matches.length) {
     const sample = normalized[0].domain;
-    throw new Error(`no cookies for ${targetHost} (uploaded cookies appear to be for ${sample})`);
+    // Prime on a country Amazon (amazon.co.uk, amazon.de, ...): point the
+    // user at the Luna base URL setting instead of a bare mismatch (#211).
+    const amazonRx = /(?:^|\.)(amazon\.[a-z.]+)$/i;
+    const amazonCookie = siteId === 'prime-gaming' ? normalized.find(c => amazonRx.test(c.domain.replace(/^\./, ''))) : null;
+    const amazon = amazonCookie && amazonRx.exec(amazonCookie.domain.replace(/^\./, ''))[1].toLowerCase();
+    const hint = amazon ? ` — your cookies are for ${amazon}: set Settings → Prime Gaming → Luna base URL to the Luna address your browser uses (likely https://luna.${amazon}), save, and import again` : '';
+    throw new Error(`no cookies for ${targetHost} (uploaded cookies appear to be for ${sample})${hint}`);
   }
 
   console.log(`[${datetime()}] Importing ${normalized.length} cookie(s) into ${site.name} profile (${matches.length} match host ${targetHost})`);
@@ -684,6 +709,11 @@ function isNewerVersion(latest, current) {
   }
   return false;
 }
+// The update check follows this fork's own releases (git tags vX.Y.Z,
+// created by .github/workflows/docker-publish.yml once the image for that
+// version is pushed), not feldorn's: an upstream release is only
+// installable here after it has been merged into the fork and built.
+const UPDATE_CHECK_REPO = 'sellwanger/free-games-claimer';
 async function fetchLatestRelease() {
   // Primary: /releases/latest. Returns a real release if one is published.
   // Falls back to /tags when no releases exist on the repo — covers the
@@ -692,7 +722,7 @@ async function fetchLatestRelease() {
   // always available as long as any tag is pushed.
   const headers = { 'Accept': 'application/vnd.github+json', 'User-Agent': `free-games-claimer/${APP_VERSION || '0.0.0'}` };
   try {
-    const r = await fetch('https://api.github.com/repos/feldorn/free-games-claimer/releases/latest', {
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_CHECK_REPO}/releases/latest`, {
       headers, signal: AbortSignal.timeout(10000),
     });
     if (r.ok) {
@@ -710,7 +740,7 @@ async function fetchLatestRelease() {
   // Tags fallback. Returns array of tags newest-first by commit date.
   // Pick the first one that parses as a version (vN.N.N or N.N.N).
   try {
-    const r = await fetch('https://api.github.com/repos/feldorn/free-games-claimer/tags?per_page=20', {
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_CHECK_REPO}/tags?per_page=20`, {
       headers, signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) {
@@ -731,7 +761,7 @@ async function fetchLatestRelease() {
     // formula for "## What's new in 2.8.1" is `#whats-new-in-281`
     // (lowercase, apostrophes/dots stripped, spaces to hyphens).
     const ver = String(top.name).replace(/^v/, '').replace(/\./g, '');
-    return { tag: top.name, url: `https://github.com/feldorn/free-games-claimer/blob/main/CHANGELOG.md#whats-new-in-${ver}` };
+    return { tag: top.name, url: `https://github.com/${UPDATE_CHECK_REPO}/blob/main/CHANGELOG.md#whats-new-in-${ver}` };
   } catch (e) {
     console.warn(`[${datetime()}] update check: /tags fetch failed — ${e.message}`);
     return null;
@@ -3271,6 +3301,7 @@ async function getState() {
     .reduce((a, b) => (!a || b.getTime() < a.getTime() ? b : a), null);
 
   const msState = msScheduled ? (msTodayState || readMsScheduleToday()) : null;
+  syncLiveSiteUrls(); // Sessions card ↗ link for Prime follows the Luna base URL
 
   return {
     // v2.11.12: Web-UI auth state — the client refreshes AUTH_ENABLED
@@ -4922,9 +4953,9 @@ ${THEME_ROOT_CSS}
   </div>
 </div>
 <div class="project-links">
-  <a href="https://github.com/feldorn/free-games-claimer" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Browse the source on GitHub">Repo</a>
+  <a href="https://github.com/sellwanger/free-games-claimer" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Browse the source on GitHub">Repo</a>
   <span class="project-links-sep">·</span>
-  <a href="https://github.com/feldorn/free-games-claimer/blob/main/CHANGELOG.md" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Release notes — see what shipped in each version">What's new</a>
+  <a href="https://github.com/sellwanger/free-games-claimer/blob/main/CHANGELOG.md" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Release notes — see what shipped in each version">What's new</a>
   <span class="project-links-sep">·</span>
   <a href="https://github.com/feldorn/free-games-claimer/issues" onclick="return openSiteUrl(this)" target="_blank" rel="noopener" title="Report a bug or request a feature">Issues</a>
   <span class="project-links-sep">·</span>
@@ -8727,7 +8758,7 @@ function render() {
       const ua = state.updateAvailable;
       updatePill.style.display = 'inline-flex';
       updatePill.textContent = 'v' + (ua.current || '?') + ' → ' + ua.latest + ' available';
-      updatePill.href = ua.releaseUrl || 'https://github.com/feldorn/free-games-claimer/releases';
+      updatePill.href = ua.releaseUrl || 'https://github.com/sellwanger/free-games-claimer/tags';
     } else {
       updatePill.style.display = 'none';
     }

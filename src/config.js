@@ -38,6 +38,10 @@ const localeFromLang = lang => {
 const REGION = String(process.env.FGC_REGION || '').trim().toLowerCase();
 const REGION_DE = REGION === 'de';
 const PG_DEFAULT_BASE = 'https://luna.amazon.com';
+// Luna base URL from the configured value: an explicit non-default value
+// always wins; FGC_REGION=de only replaces the US default. Exported so the
+// panel can re-resolve it from the live config without a restart (#211).
+export const resolvePgBaseUrl = baseUrl => String(baseUrl && String(baseUrl).replace(/\/+$/, '') !== PG_DEFAULT_BASE ? baseUrl : (REGION_DE ? 'https://luna.amazon.de' : PG_DEFAULT_BASE)).replace(/\/+$/, '');
 
 // Options - also see table in README.md
 export const cfg = {
@@ -129,7 +133,7 @@ export const cfg = {
   // slash to keep concatenation clean. See #52.
   // An explicit non-default PG_BASE_URL / Settings value always wins;
   // FGC_REGION=de only replaces the US default.
-  pg_base_url: String(pg.baseUrl && pg.baseUrl.replace(/\/+$/, '') !== PG_DEFAULT_BASE ? pg.baseUrl : (REGION_DE ? 'https://luna.amazon.de' : PG_DEFAULT_BASE)).replace(/\/+$/, ''),
+  pg_base_url: resolvePgBaseUrl(pg.baseUrl),
   // Epic store path segment and login ?lang= (FGC_REGION=de → German store).
   eg_locale: REGION_DE ? 'de' : 'en-US',
   // auth gog

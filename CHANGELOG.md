@@ -4,7 +4,11 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.7
+## Fork changes (sellwanger) — on top of 2.13.12
+
+**Update check follows this fork.** The header pill compared your version with feldorn's releases, so it announced feldorn versions that no image of this fork contained yet, and its links led to feldorn's repository. It now polls this repository's version tags. Each new version on `main` gets its `vX.Y.Z` tag automatically once its image is built, so the pill appears only when there is something to pull. The *Repo* and *What's new* links in the header point here as well.
+
+**Prime cookie import keeps the German Luna address.** Upstream 2.13.11 refreshes the Luna base URL from the saved settings before cookie import, Check and login. With `FGC_REGION=de` and no explicit Luna base URL this would have reset it to luna.amazon.com; it now resolves the same way as at startup (luna.amazon.de).
 
 **New: Matrix notifications in Settings → Notifications.**
 
@@ -43,6 +47,42 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.12
+
+**Microsoft Rewards opens collapsed dashboard sections before clicking their cards.** On some accounts the redesigned Rewards dashboard shows the Daily set section collapsed. The claimer couldn't find that section's expand button, because it has no label on those accounts, so the cards stayed hidden and all three Daily set clicks timed out every day. The claimer now opens any collapsed section using its own expand button, whatever the language, and only when the section is actually closed, so a section that is already open is never closed by mistake. If a section can't be opened, the log says so. A failed card click now also logs the reason Playwright gave, for example `element is not visible`, instead of just "Timeout exceeded".
+
+Reported with a detailed diagnosis by @NinjaArmy36 in #213.
+
+---
+
+## What's new in 2.13.11
+
+**Prime cookie import works on country Amazon stores without a restart.** If your Amazon account lives on a country store such as amazon.co.uk, the Prime card's cookie import refused your cookies with "no cookies for luna.amazon.com". The fix was always to set Settings → Prime Gaming → **Luna base URL** to your country's Luna address (for example `https://luna.amazon.co.uk`), but the panel only picked that setting up after a container restart, so saving it and importing again still failed. The cookie import, the Check button, the login browser and the Sessions card link now use the saved address straight away. When the import does reject Amazon cookies from another country, the error now names the store and points at that setting.
+
+Reported by @aiday555 in #211.
+
+---
+
+## What's new in 2.13.10
+
+**Steam failures now show in the run totals.** Steam's run summary never reported a failed count, so a free game the claimer couldn't add (for example when its page had no "Add to Account" button) logged a red ✗ while the run still looked clean on the Stats and Logs tabs. Those failures now count, mark the run as having errors, and trigger the Steam notification on their own, as an action item. This is the same fix 2.13.9 made for Epic.
+
+---
+
+## What's new in 2.13.9
+
+**A game Epic couldn't load now counts as failed.** When a game's page never showed its Get button, the Epic runner logged a red ✗ for it, but the run summary still said 0 failed and the Stats and Logs tabs marked the run as a clean success. If nothing else was claimed that day, you weren't notified about it either. These failures now count: game pages that never load, pages that fail to open, and games stuck behind Epic's age gate. They appear in the run's failed total, mark the run as having errors, and trigger the Epic notification on their own, sent as an action item even in "actions only" notification mode.
+
+---
+
+## What's new in 2.13.8
+
+**No more false Epic failure on mobile giveaway weeks.** When Epic's free mobile game was listed on GamerPower, its link led to Epic's "Download Epic Games for Mobile" page instead of the game. The claimer queued that page as if it were a game, found no Get button, and reported `mobile?lang=en-US (failed: CTA never loaded)` on every run, even though the Android and iOS versions had already been claimed a minute earlier. GamerPower links are now only queued when they point to a game or bundle page; anything else is logged and skipped. The mobile games themselves are still found and claimed as before (with `EG_MOBILE` on).
+
+Reported with a fix by @amphoterism in #210.
 
 ---
 
