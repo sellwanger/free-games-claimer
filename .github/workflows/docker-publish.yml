@@ -49,7 +49,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Fork addition: also tag the main image with the package.json version
-      # (e.g. 2.13.12-fork.1), so a compose file can pin FGC_VERSION. A
+      # (e.g. 2.13.12-r4), so a compose file can pin FGC_VERSION. A
       # raw tag, because the git tag set by tag-release (GITHUB_TOKEN)
       # doesn't start a build of its own.
       - name: Read version

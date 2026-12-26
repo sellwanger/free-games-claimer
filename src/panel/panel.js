@@ -18,6 +18,7 @@ import { WATCHER_SOURCES, SOURCE_PRIORITY, loadAllWatcherProducts } from '#src/d
 import { themeRootCss } from '#src/panel/theme-tokens.js';
 import { listThemes, getTheme, themeCss, saveTheme, saveCssTheme, deleteTheme, THEME_ID_RE } from '#src/panel/theme-store.js';
 import { pollGithubReplies, getWatchState as getGithubWatchState, markIssueRead as markGithubIssueRead } from '#src/github-watch.js';
+import { isNewerVersion } from '#src/version.js';
 
 const PANEL_PORT = Number(process.env.PANEL_PORT) || 7080;
 const NOVNC_PORT = process.env.NOVNC_PORT || 6080;
@@ -691,24 +692,6 @@ async function loadUpdateCheckCache() {
   try { updateCheckDb = await jsonDb('update-check.json', {}); }
   catch { updateCheckDb = { data: {}, write: async () => {} }; }
   if (updateCheckDb.data && updateCheckDb.data.checkedAt) updateCheckCache = updateCheckDb.data;
-}
-// Compare semver-ish strings ("2.7.0" vs "2.8.0"). Returns true when
-// `latest` is strictly newer than `current`. Tolerant of trailing -beta
-// / -rc / + build metadata — those get sorted lexically after the bare
-// version, so 2.7.0 < 2.7.0-rc1 (a release candidate published after
-// the stable would be considered newer, which is correct).
-function isNewerVersion(latest, current) {
-  if (!latest || !current) return false;
-  const norm = s => String(s).replace(/^v/i, '').split(/[.\-+]/).map(p => /^\d+$/.test(p) ? p.padStart(8, '0') : p);
-  const a = norm(latest);
-  const b = norm(current);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const ai = a[i] || '';
-    const bi = b[i] || '';
-    if (ai > bi) return true;
-    if (ai < bi) return false;
-  }
-  return false;
 }
 // The update check follows this fork's own releases (git tags vX.Y.Z,
 // created by .github/workflows/docker-publish.yml once the image for that
