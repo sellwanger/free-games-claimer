@@ -6,6 +6,7 @@ import { siteVersion } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, resolveGamerPowerHref } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, cleanTitle as fgfClean } from '#src/freegamefindings.js';
 import { loadPendingKeys, dropKey, bumpKeyAttempt } from '#src/pending-steam-keys.js';
+import { fetchWithRetry } from '#src/steam-search.js';
 import { checkQualityGate, newQualityTally, recordQualityResult, formatQualityTally } from '#src/quality-lookup.js';
 
 const screenshot = (...a) => resolve(cfg.dir.screenshots, 'steam', ...a);
@@ -257,21 +258,27 @@ async function discoverFreeGames(p) {
 // free), and maxprice=free narrows to discounts-to-zero. The result is
 // exactly the "Free to Keep" set the script wants — no separate filter
 // pass needed on the listing.
+// Returns null when the search itself failed, so the caller can tell "Steam
+// has nothing" from "we could not ask Steam".
 async function discoverViaSteamSearch(p) {
   const SEARCH_URL = 'https://store.steampowered.com/search/results/?query&specials=1&maxprice=free&infinite=1&count=200';
   let respText, status;
   try {
-    const resp = await p.request.get(SEARCH_URL, { timeout: 30000 });
-    status = resp.status();
-    respText = await resp.text();
+    ({ status, text: respText } = await fetchWithRetry(async () => {
+      const resp = await p.request.get(SEARCH_URL, { timeout: 30000 });
+      return { status: resp.status(), text: await resp.text() };
+    }, {
+      sleep: ms => p.waitForTimeout(ms),
+      onRetry: (reason, wait, attempt, attempts) => log.info(`Steam search ${attempt}/${attempts}: ${reason} — retry in ${wait / 1000}s`),
+    }));
   } catch (e) {
     log.warn(`Steam search request failed: ${e.message.split('\n')[0]}`);
-    return [];
+    return null;
   }
   if (status >= 400) {
     log.warn(`Steam search returned HTTP ${status} — skipping discovery`);
     saveSearchResponse(respText, `http-${status}`);
-    return [];
+    return null;
   }
 
   let data;
@@ -279,13 +286,13 @@ async function discoverViaSteamSearch(p) {
   catch {
     log.warn('Steam search returned non-JSON response — skipping discovery');
     saveSearchResponse(respText, 'invalid-json');
-    return [];
+    return null;
   }
 
   if (data.success !== 1 || typeof data.results_html !== 'string') {
     log.warn(`Steam search response missing results_html (success=${data.success})`);
     saveSearchResponse(respText, 'unexpected-shape');
-    return [];
+    return null;
   }
 
   // Parse each <a> result. Defense in depth: also confirm data-discount="100"
@@ -432,7 +439,8 @@ try {
   log.status('User', user);
   db.data[user] ||= {};
 
-  const freeGames = await discoverFreeGames(page);
+  const searchResults = await discoverFreeGames(page);
+  const freeGames = searchResults || [];
 
   // Supplementary discovery via gamerpower.com — see feldorn#33. The
   // Steam search endpoint is reliable for `specials=1&maxprice=free` but
@@ -650,7 +658,7 @@ try {
     if (cfg.debug) console.debug(`FreeGameFindings discovery skipped — ${e.message.split('\n')[0]}`);
   }
 
-  log.status('Promotions found', freeGames.length);
+  log.status('Promotions found', searchResults ? freeGames.length : `${freeGames.length} (Steam search unavailable, other sources only)`);
 
   // Pre-pass DB-fastpath: split freeGames into already-claimed (skip
   // silently, count them) and to-be-processed. Aggregated single-line

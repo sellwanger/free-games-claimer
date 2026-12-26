@@ -6,6 +6,8 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ## Fork changes (sellwanger) — on top of 2.13.12
 
+**Steam search survives a dropped connection (2.13.12-fork.2).** A single `socket hang up` on Steam's search request ended the search for that run, and the log then said "Promotions found: 0" as if Steam had nothing to give away. The request is now tried up to three times (after 5 and 15 seconds, also on HTTP 429 and 5xx). If all attempts fail, the log says "Steam search unavailable, other sources only" next to the count.
+
 **Update check follows this fork.** The header pill compared your version with feldorn's releases, so it announced feldorn versions that no image of this fork contained yet, and its links led to feldorn's repository. It now polls this repository's version tags. Each new version on `main` gets its `vX.Y.Z` tag and a GitHub release (notes from this changelog) automatically once its image is built, so the pill appears only when there is something to pull. The *Repo*, *What's new*, *Issues* and *Discussions* links at the bottom of the panel and the reverse-proxy docs link in Settings point here as well.
 
 **Fork version numbers (2.13.12-fork.1).** The fork's own changes now get their own version: feldorn's version plus `-fork.N`, counted up with each fork release and starting again at `-fork.1` after the next upstream merge. Each one gets a git tag, a GitHub release and an image tag of the same name (`ghcr.io/sellwanger/free-games-claimer:2.13.12-fork.1`), so you can pin it in your compose file. The panel's update check sees 2.13.12-fork.2 as newer than -fork.1, and the next upstream release (2.13.13) as newer than any 2.13.12-fork.N.
