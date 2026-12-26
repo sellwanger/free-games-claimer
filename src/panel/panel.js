@@ -18,7 +18,7 @@ import { WATCHER_SOURCES, SOURCE_PRIORITY, loadAllWatcherProducts } from '#src/d
 import { themeRootCss } from '#src/panel/theme-tokens.js';
 import { listThemes, getTheme, themeCss, saveTheme, saveCssTheme, deleteTheme, THEME_ID_RE } from '#src/panel/theme-store.js';
 import { pollGithubReplies, getWatchState as getGithubWatchState, markIssueRead as markGithubIssueRead } from '#src/github-watch.js';
-import { isNewerVersion } from '#src/version.js';
+import { isNewerVersion, updateStatus } from '#src/version.js';
 
 const PANEL_PORT = Number(process.env.PANEL_PORT) || 7080;
 const NOVNC_PORT = process.env.NOVNC_PORT || 6080;
@@ -687,6 +687,8 @@ const UPDATE_CHECK_DISABLED = (() => {
 let updateCheckCache = null; // { latest, current, behind, checkedAt, releaseUrl }
 let updateCheckDb = null;
 let updateCheckTimer = null;
+let updateCheckAttempt = null; // last check since panel start: null | 'ok' | 'failed'
+const UPDATE_CHECK_RETRY_MS = 30 * 60 * 1000; // after a failed check
 async function loadUpdateCheckCache() {
   if (updateCheckDb) return;
   try { updateCheckDb = await jsonDb('update-check.json', {}); }
@@ -755,6 +757,7 @@ async function runUpdateCheck() {
   if (UPDATE_CHECK_DISABLED) return;
   await loadUpdateCheckCache();
   const latest = await fetchLatestRelease();
+  updateCheckAttempt = latest ? 'ok' : 'failed';
   if (!latest) return;
   const current = APP_VERSION || '0.0.0';
   const behind = isNewerVersion(latest.tag, current);
@@ -769,8 +772,16 @@ function startUpdateCheckLoop() {
   if (updateCheckTimer) return;
   // Initial check after panel boot (delayed 30s so first-paint isn't
   // gated on a network round-trip), then every UPDATE_CHECK_INTERVAL_MS.
-  setTimeout(() => { runUpdateCheck().catch(() => {}); }, 30000);
-  updateCheckTimer = setInterval(() => { runUpdateCheck().catch(() => {}); }, UPDATE_CHECK_INTERVAL_MS);
+  // A failed check is repeated sooner, so the header doesn't say "update
+  // check failed" for 6h after one dropped connection.
+  const tick = async () => {
+    try { await runUpdateCheck(); } catch { updateCheckAttempt = 'failed'; }
+    updateCheckTimer = setTimeout(tick, updateCheckAttempt === 'failed' ? UPDATE_CHECK_RETRY_MS : UPDATE_CHECK_INTERVAL_MS);
+  };
+  updateCheckTimer = setTimeout(tick, 30000);
+}
+function getUpdateStatus() {
+  return updateStatus({ version: APP_VERSION, disabled: UPDATE_CHECK_DISABLED, check: updateCheckCache, attempt: updateCheckAttempt });
 }
 function getRunHistoryMax() {
   try {
@@ -3392,10 +3403,12 @@ async function getState() {
     captchaPending,
     runOnStartup: cfg.run_on_startup || 0,
     appVersion: APP_VERSION || '',
+    // Version line under the panel title.
+    versionInfo: { status: getUpdateStatus(), checkedAt: (updateCheckCache && updateCheckCache.checkedAt) || null },
     // Update-check pill — present only when a newer release is published
     // (issue #39). Null if checks disabled or no newer version found.
-    updateAvailable: (updateCheckCache && updateCheckCache.behind)
-      ? { current: updateCheckCache.current, latest: updateCheckCache.latest, releaseUrl: updateCheckCache.releaseUrl }
+    updateAvailable: getUpdateStatus() === 'behind'
+      ? { current: APP_VERSION, latest: updateCheckCache.latest, releaseUrl: updateCheckCache.releaseUrl }
       : null,
     // Diagnostics banner state (phase 2). Surfaces the most-recent
     // undecided error fingerprint so the panel can show the
@@ -4028,6 +4041,12 @@ ${THEME_ROOT_CSS}
   .headless-banner .hb-text small { display: block; font-weight: 400; opacity: 0.85; margin-top: 2px; }
   .header-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .header h1 { font-size: calc(18px * var(--font-scale)); color: var(--brand); white-space: nowrap; }
+  /* Running version under the title; #updatePill announces a newer one. */
+  .header-brand { display: flex; flex-direction: column; gap: 2px; }
+  .header-version { font-size: calc(11px * var(--font-scale)); color: var(--text-15); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .header-version:hover { color: var(--text-25); text-decoration: underline; }
+  .header-version[data-status="current"] .hv-status { color: var(--ok-text); }
+  .header-version[data-status="failed"] .hv-status { color: var(--warn-14); }
   .header-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
   /* Update-available pill (issue #39). Subtle teal chip in the header
      actions area when a newer release is published; clicking opens the
@@ -4753,7 +4772,10 @@ ${THEME_ROOT_CSS}
 <body data-tab="sessions">
 <div class="header">
   <div class="header-top">
-    <h1><img src="${BASE_PATH}/assets/icon-64.png" alt=""><span>Free Games Claimer</span></h1>
+    <div class="header-brand">
+      <h1><img src="${BASE_PATH}/assets/icon-64.png" alt=""><span>Free Games Claimer</span></h1>
+      ${APP_VERSION ? `<a class="header-version" id="headerVersion" href="https://github.com/${UPDATE_CHECK_REPO}/releases" target="_blank" rel="noopener" onclick="return openSiteUrl(this)">v${APP_VERSION}<span class="hv-status"></span></a>` : ''}
+    </div>
     <nav class="tab-nav">
       <button class="tab active" data-tab="sessions" onclick="switchTab('sessions')">Sessions</button>
       <button class="tab" data-tab="stats" onclick="switchTab('stats')">Stats</button>
@@ -8777,6 +8799,24 @@ function render() {
     } else {
       captchaBanner.style.display = 'none';
     }
+  }
+
+  // Running version under the title. "up to date" only after a check that
+  // worked; when a newer release exists the pill below announces it.
+  const headerVersion = document.getElementById('headerVersion');
+  if (headerVersion && state.versionInfo) {
+    const vi = state.versionInfo;
+    const last = vi.checkedAt ? ' Last successful check: ' + formatTimestamp(vi.checkedAt, 'relative') + '.' : '';
+    const [label, hint] = {
+      current:  ['✓ up to date', 'No newer release found.' + last],
+      behind:   ['', 'A newer release is available.' + last],
+      pending:  ['checking…', 'The first update check runs shortly after the panel starts.'],
+      failed:   ['update check failed', 'GitHub gave no answer, so it is unknown whether this version is current. Retried every 30 minutes.' + last],
+      disabled: ['update check off', 'Update check is switched off (UPDATE_CHECK=0).'],
+    }[vi.status] || ['', ''];
+    headerVersion.dataset.status = vi.status;
+    headerVersion.querySelector('.hv-status').textContent = label ? ' · ' + label : '';
+    headerVersion.title = hint + ' Click for the releases on GitHub.';
   }
 
   // Update-available pill in the header (issue #39). state.updateAvailable

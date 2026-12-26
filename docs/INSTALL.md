@@ -92,7 +92,7 @@ There are two complementary mechanisms:
 
 ### Built-in update notification
 
-The panel polls GitHub every 6 hours and shows a small **`vX.Y.Z → vX.Y.Z+N available`** pill in the header when this fork has published a newer version (a `vX.Y.Z` release on sellwanger/free-games-claimer, created automatically once the image for that version is built). A new feldorn release only shows up after it has been merged into the fork. Click the pill to read the release notes, then run `docker compose pull && docker compose up -d` (or your equivalent) to apply the update. The pill stays hidden when you're current.
+The panel polls GitHub every 6 hours and shows a small **`vX.Y.Z → vX.Y.Z+N available`** pill in the header when this fork has published a newer version (a `vX.Y.Z` release on sellwanger/free-games-claimer, created automatically once the image for that version is built). A new feldorn release only shows up after it has been merged into the fork. Click the pill to read the release notes, then run `docker compose pull && docker compose up -d` (or your equivalent) to apply the update. The pill stays hidden when you're current. The running version is always shown under the panel title, together with *✓ up to date*, *update check failed* (retried every 30 minutes) or *update check off*.
 
 To update only after checking a release, pin the image to its version instead of `latest`, e.g. `image: ghcr.io/sellwanger/free-games-claimer:${FGC_VERSION:-latest}` with `FGC_VERSION=2.13.12-r4` in `.env`. Every release has an image tag of the same name (without the leading `v`).
 

@@ -22,3 +22,20 @@ export function isNewerVersion(latest, current) {
   }
   return false;
 }
+
+// State behind the version line in the panel header:
+//   disabled  UPDATE_CHECK=0
+//   pending   no check has finished since the panel started
+//   failed    the last check got no answer (never shown as up to date)
+//   behind    a newer release exists (also from an earlier, stored check)
+//   current   the last check worked and found nothing newer
+// `check` is the stored result of the last successful check. It is compared
+// with the running version here, because the stored `behind` can be from
+// before an image update.
+export function updateStatus({ version, disabled, check, attempt }) {
+  if (disabled) return 'disabled';
+  if (check && isNewerVersion(check.latest, version)) return 'behind';
+  if (!attempt) return 'pending';
+  if (attempt === 'failed' || !version) return 'failed';
+  return 'current';
+}
