@@ -66,6 +66,56 @@ const PRIME_NAV = {
   label: 'Luna', // Amazon's name for the host; the registry only knows "Prime Gaming"
 };
 
+// Luna loaded without its header twice (#218): save what the page did show, so
+// a report tells a blocked/error page from changed markup. These lines end up
+// in public issue reports: no URL query (session tokens), emails masked.
+async function dumpHeaderMissing() {
+  try {
+    const file = screenshot('failed', `no-header_${filenamify(datetime())}.png`);
+    await page.screenshot({ path: file, timeout: 15000 });
+    log.info(`Screenshot: ${file}`);
+  } catch (e) {
+    log.info(`Screenshot failed: ${String(e?.message || e).split('\n')[0]}`);
+  }
+  try {
+    // evaluate() has no timeout of its own; don't let a wedged page hang the run.
+    const info = await Promise.race([
+      page.evaluate(() => {
+        const clean = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\S+@\S+/g, '<email>');
+        // Links too: #218's reporter saw a "Sign in" at the top that our button
+        // selector never matched as visible. Tag and aria-label show what would.
+        const visible = sel => Array.from(document.querySelectorAll(sel))
+          .filter(el => el.getClientRects().length > 0)
+          .map(el => {
+            const text = clean(el.textContent).slice(0, 40);
+            const aria = clean(el.getAttribute('aria-label')).slice(0, 40);
+            return text || aria ? `<${el.tagName.toLowerCase()}> "${text}"${aria && aria !== text ? ` (aria-label "${aria}")` : ''}` : '';
+          })
+          .filter(Boolean)
+          .slice(0, 12);
+        return {
+          title: clean(document.title).slice(0, 80),
+          h1: clean(document.querySelector('h1')?.textContent).slice(0, 80),
+          buttons: visible('button, [role=button]'),
+          links: visible('a:not([role=button])'),
+          hiddenSignIn: Array.from(document.querySelectorAll('button'))
+            .filter(b => /sign in|anmelden/i.test(b.textContent) && b.getClientRects().length === 0).length,
+          body: clean(document.body?.innerText).slice(0, 200),
+        };
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('page did not respond within 10s')), 10000).unref()),
+    ]);
+    const { origin, pathname } = new URL(page.url());
+    log.info(`Page: ${origin}${pathname}, title "${info.title}", h1 "${info.h1}"`);
+    log.info(`Visible buttons (${info.buttons.length}): ${info.buttons.join(', ') || 'none'}`);
+    log.info(`Visible links (${info.links.length}): ${info.links.join(', ') || 'none'}`);
+    if (info.hiddenSignIn) log.info(`Hidden sign-in buttons: ${info.hiddenSignIn}`);
+    log.info(`Page text: "${info.body}"`);
+  } catch (e) {
+    log.info(`Page dump failed: ${String(e?.message || e).split('\n')[0]}`);
+  }
+}
+
 const notify_games = [];
 const qualityTally = newQualityTally(); // v2.12.0 (#148)
 const notify_pending = []; // separate list — sent in chunks to avoid Pushover body truncation
@@ -83,7 +133,13 @@ try {
   } catch {
     log.warn('Luna header did not render within 30s — reloading once');
     await gotoWithRetry(page, URL_CLAIM, PRIME_NAV);
-    await signInOrUser.waitFor({ timeout: 30000 });
+    try {
+      await signInOrUser.waitFor({ timeout: 30000 });
+    } catch (e) {
+      if (page.isClosed() || e.name !== 'TimeoutError') throw e;
+      await dumpHeaderMissing();
+      throw new Error('Luna page never showed a sign-in button or account name, even after a reload', { cause: e });
+    }
   }
   page.locator('[aria-label="Cookies usage disclaimer banner"] button').filter({ hasText: /Accept Cookies|Cookies akzeptieren|Akzeptieren/i }).first().click({ timeout: 10000 }).catch(_ => { }); // to not waste screen space when non-headless, TODO does not work reliably, need to wait for something else first?
   while (await signInBtn.count() > 0) {
