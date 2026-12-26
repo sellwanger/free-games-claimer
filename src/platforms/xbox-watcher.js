@@ -100,4 +100,4 @@ log.info(subject);
 const lines = [subject];
 for (const e of newEntries) lines.push(`- ${e.name}: ${e.url}`);
 const body = lines.join('<br>');
-await notify(body).catch(err => log.warn(`Notify failed: ${err.message.split('\n')[0]}`));
+await notify(body, { news: true }).catch(err => log.warn(`Notify failed: ${err.message.split('\n')[0]}`));

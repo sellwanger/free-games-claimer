@@ -1,6 +1,6 @@
 import { launchContext, gotoWithRetry } from '#src/browser.js';
 import { authenticator } from 'otplib';
-import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, log } from '#src/util.js';
+import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, isServiceMuted, reportableGames, html_game_list, log } from '#src/util.js';
 import { cfg } from '#src/config.js';
 import { siteVersion } from '#src/sites.js';
 import { enqueueSteamKey } from '#src/pending-steam-keys.js';
@@ -684,6 +684,7 @@ try {
             needsActionCount++;
             notify_game.status = `code not found on ${store === 'gog.com' ? 'GOG' : store}, copy it from the claim page`;
             notify_game.details = url;
+            notify_game.problem = true;
             await page.screenshot({ path: screenshot('external', `${filenamify(title)}.png`), fullPage: true });
             continue;
           }
@@ -843,6 +844,7 @@ try {
         const existing = notify_games.find(g => g.title === title);
         const entry = existing || { title, url };
         entry.status = 'claimed, redeem manually';
+        entry.problem = true;
         entry.details = row.code ? `code: ${row.code} — ${url}` : url;
         if (!existing) notify_games.push(entry);
       } else {
@@ -987,12 +989,13 @@ try {
   if (error.message && process.exitCode != 130) await notify(`prime-gaming failed: ${error.message.split('\n')[0]}`, { attachLatestScreenshot: true });
 } finally {
   await db.write();
-  if (notify_games.length) {
+  const report = reportableGames(notify_games);
+  if (report.length) {
     // Tag as 'summary' only when nothing in the list needs user action —
     // failures and account-linking entries promote it back to 'action'
     // so xh43k's "actions only" mode still surfaces them. (#31)
-    const hasActionable = notify_games.some(g => g.status === 'failed' || g.status === 'action');
-    await notify(`prime-gaming (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary' });
+    const hasActionable = isServiceMuted() || report.some(g => g.status === 'failed' || g.status === 'action');
+    await notify(`prime-gaming (${user}):<br>${html_game_list(report)}`, { kind: hasActionable ? 'action' : 'summary' });
   }
   // Pending redeems sent as their own notifications, chunked to stay under Pushover's
   // ~1024-char body limit. Plain-text format with bare redeem URLs — Pushover strips
@@ -1014,7 +1017,7 @@ try {
       const parts = [header];
       if (i === 0 && batchLink) parts.push(batchLink);
       parts.push(lines.join('<br>'));
-      await notify(parts.join('<br>'));
+      await notify(parts.join('<br>'), { news: true });
     }
   }
 }

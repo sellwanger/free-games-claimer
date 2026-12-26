@@ -95,6 +95,7 @@ export const cfg = {
   // everything that requires user action (login issues, captchas, errors,
   // watcher new-item alerts, redeem reminders).
   notify_level: notif.notifyLevel || 'all',
+  notify_muted_services: notif.mutedServices || [], // fork: services that only report problems (src/notify-services.js)
   // Hour-of-day (0-23) when the daily digest fires. Only consulted when
   // notify_level === 'digest'. Default 8:00 lands at breakfast for most
   // schedules; users can shift via Settings → Notifications.

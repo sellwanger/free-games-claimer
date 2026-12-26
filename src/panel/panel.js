@@ -10,6 +10,7 @@ import { cfg, resolvePgBaseUrl } from '#src/config.js';
 import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH, readConfigFile, writeConfigFile, setByPath as cfgSetByPath, deleteByPath as cfgDeleteByPath } from '#src/app-config.js';
 import { notifyTargets } from '#src/notify-targets.js';
 import { createRunCollector, buildRunSummary } from '#src/run-summary.js';
+import { isMuted } from '#src/notify-services.js';
 import { SITES as SITE_REGISTRY, REMOVED_SITE_IDS, getLoginSitesById, getClaimScriptOrder, getLinkedActiveMap, getClaimDbFiles, getServiceRows, normalizeClaimCommand } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, COLLECTOR_PATTERNS as GP_COLLECTOR_PATTERNS, GP_TITLE_HINTS } from '#src/gamerpower.js';
 import { fetchFGFPosts, filterFor as filterFgfFor, cleanTitle as fgfCleanTitle, COLLECTOR_TITLE_PATTERNS as FGF_COLLECTOR_PATTERNS } from '#src/freegamefindings.js';
@@ -3060,11 +3061,14 @@ async function fireLenovoWake(wake) {
   // on the next wake without requiring a panel restart — cfg.lenovo_notify_priority
   // is module-scoped from boot and wouldn't see live edits.
   let lenovoPriority = 'normal';
+  let lenovoMuted = false;
   try {
     const eff = describeConfig().effective;
     lenovoPriority = (eff?.services?.['lenovo-gaming']?.notifyPriority) || 'normal';
+    lenovoMuted = isMuted(eff?.notifications?.mutedServices, 'lenovo-gaming');
   } catch { /* fall back to normal */ }
-  await notify(body, { kind: 'action', priority: lenovoPriority })
+  // Switched off for notifications: still stamp the wake below as sent.
+  if (!lenovoMuted) await notify(body, { kind: 'action', priority: lenovoPriority })
     .catch(e => console.error(`[${datetime()}] Lenovo notify failed: ${e.message.split('\n')[0]}`));
 
   drop.notifications = drop.notifications || {};
@@ -3736,6 +3740,8 @@ function sendRunSummary(collector, agg, { source, exitCode, durationSec }) {
       titlePrefix: n.notifyTitle || 'Free Games Claimer',
       nameFor: id => (SITE_REGISTRY.find(x => x.id === id) || {}).name,
       serviceNames: new Set(SITE_REGISTRY.map(x => x.name)),
+      // A runner that died before its [run] marker has no id, only the name.
+      isMuted: s => isMuted(n.mutedServices, s.id || (SITE_REGISTRY.find(x => x.name === s.name) || {}).id),
     });
     if (!msg) return;
     execFile('apprise', [...targets, '-i', 'html', '-t', msg.title, '-b', msg.html], (err, stdout, stderr) => {
@@ -6994,6 +7000,46 @@ function setIntervalPart(part, raw) {
   }
 }
 
+// Services shown in Settings → Notifications → Services. Ticked = notifies;
+// the setting stores the unticked ones. A pending revert hands back the raw
+// env string, hence the split (literal separators, no regex escapes: this
+// sits inside PANEL_HTML).
+function mutedServicesDraft() {
+  const v = draftValue('notifications.mutedServices');
+  if (Array.isArray(v)) return v;
+  return String(v || '').split(/[, ]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+}
+
+function toggleNotifyService(id) {
+  const muted = mutedServicesDraft();
+  const next = muted.includes(id) ? muted.filter(x => x !== id) : muted.concat(id).sort();
+  setSettingValue('notifications.mutedServices', next);
+  paintSettings();
+}
+
+function notifyServicesRow() {
+  const path = 'notifications.mutedServices';
+  const muted = new Set(mutedServicesDraft());
+  const overridden = isOverriddenInForm(path);
+  return '<div class="setting" data-path="' + path + '">' +
+    '<div class="setting-label">Notify me about' + (overridden ? '<span class="setting-dot" title="Overrides environment"></span>' : '') + '</div>' +
+    '<div class="setting-input">' +
+      '<div>' +
+        '<div class="days-of-week-row">' +
+          SERVICE_ROWS.map(r =>
+            '<label class="dow-checkbox"' + (isServiceActiveForUI(r.id) ? '' : ' style="opacity:0.55" title="This service is not active"') + '>' +
+              '<input type="checkbox" ' + (muted.has(r.id) ? '' : 'checked') + ' onchange="toggleNotifyService(\\'' + r.id + '\\')">' +
+              '<span>' + escapeHtml(r.title) + '</span>' +
+            '</label>'
+          ).join('') +
+        '</div>' +
+        '<div class="setting-help-inline" style="margin-top:6px">Unticked services keep running but no longer report claims, daily check-ins, new free items or pending redeems, neither in their own messages nor in the run summary. Problems (login expired, captcha, failed claims) are still sent. Env: NOTIFY_MUTE_SERVICES.</div>' +
+      '</div>' +
+    '</div>' +
+    (overridden ? '<button type="button" class="setting-revert" onclick="revertSettingValue(\\'' + path + '\\')">Revert</button>' : '') +
+  '</div>';
+}
+
 // Toggle a single day (0=Sun … 6=Sat) in the dailyStartDays draft value.
 // Reads current draft (falling back to effective value from the schema
 // default of [0..6]), flips the bit for the passed day, and writes back.
@@ -7183,6 +7229,7 @@ function paintSettings() {
             ],
             hint: 'Priority sent with captcha alerts (apprise --priority). Captchas are time-sensitive — Epic / GOG / AliExpress iframes time out within minutes — so High is the default to break through Do-Not-Disturb on Pushover and similar notifiers. Lower it to Normal if these wake you up too often.' })
       ) +
+      settingGroup('Services', notifyServicesRow()) +
       settingGroup('Panel link',
         fieldRow('panel.publicUrl', 'Public URL',
           { hint: 'External URL used in notifications so tap-targets land on the panel.' }) +

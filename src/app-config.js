@@ -13,7 +13,7 @@
 
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { SITES } from './sites.js';
+import { SITES, getServiceRows } from './sites.js';
 // dataDir() from paths.js, not from its util.js re-export: importing util.js
 // here closes the cycle app-config.js → util.js → config.js → app-config.js.
 // util.js reads cfg.login_timeout at module scope, so whichever file the cycle
@@ -22,6 +22,8 @@ import { SITES } from './sites.js';
 import { dataDir } from './paths.js';
 
 const CONFIG_FILE = dataDir('config.json');
+
+const notifyServiceIds = () => getServiceRows().map(r => r.id);
 
 const toBool = v => v === '1' || v === 'true' || v === true;
 // EG_MOBILE is inverted in the original: absent or truthy → true, only '0'/'false' → false.
@@ -163,6 +165,21 @@ export const CONFIG_SCHEMA = [
       return s === 'always' || s === 'activity' ? s : (s === '1' || s === 'true' ? 'always' : 'off');
     },
     validate: v => (v === 'off' || v === 'always' || v === 'activity') ? null : 'expected off, always, or activity' },
+  // Services switched off for notifications (fork addition,
+  // src/notify-services.js). Listed are the ones that are OFF, so a new
+  // service notifies by default; problems are still reported.
+  { path: 'notifications.mutedServices',     env: 'NOTIFY_MUTE_SERVICES',       type: 'array',   default: [],
+    coerce: v => {
+      const valid = notifyServiceIds();
+      const parts = (Array.isArray(v) ? v.map(String) : String(v || '').split(/[,\s]+/)).map(s => s.trim().toLowerCase());
+      return [...new Set(parts.filter(s => valid.includes(s)))].sort();
+    },
+    validate: v => {
+      if (!Array.isArray(v)) return 'expected array of service ids';
+      const valid = notifyServiceIds();
+      for (const s of v) if (!valid.includes(s)) return `unknown service '${s}' (allowed: ${valid.join(', ')})`;
+      return null;
+    } },
   // Captcha-event notification priority — sent when a claim run hits a
   // captcha and you need to solve it interactively. Default 'high' so
   // these break through Do-Not-Disturb / quiet hours; the prompt is

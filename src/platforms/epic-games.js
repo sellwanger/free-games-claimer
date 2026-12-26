@@ -2,7 +2,7 @@ import { chromium } from 'patchright';
 import { authenticator } from 'otplib';
 import path from 'path';
 import { existsSync, writeFileSync } from 'fs';
-import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, closeContextSafely, log, isNetworkErrorMessage } from '#src/util.js';
+import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, isServiceMuted, reportableGames, html_game_list, closeContextSafely, log, isNetworkErrorMessage } from '#src/util.js';
 import { launchContext, gotoWithRetry } from '#src/browser.js';
 import { checkQualityGate, newQualityTally, recordQualityResult, formatQualityTally } from '#src/quality-lookup.js';
 import { cfg } from '#src/config.js';
@@ -1314,7 +1314,7 @@ try {
           g.details = (g.details ? g.details + ' · ' : '') + `<a href="${singleCartUrl}">Claim in cart</a>`;
         }
       }
-      notify_games.push({ title: `🛒 Claim ${failedOfferIds.length} game(s) in one click`, url: cartUrl, status: 'action' });
+      notify_games.push({ title: `🛒 Claim ${failedOfferIds.length} game(s) in one click`, url: cartUrl, status: 'action', problem: true });
     } else {
       log.warn(`Cart fallback — 0/${failedGames.length} failed game(s) matched to offer IDs`);
     }
@@ -1349,13 +1349,14 @@ try {
 } finally {
   if (cfg.time) console.timeEnd('claim all games');
   await db.write();
-  if (notify_games.filter(g => g.status == 'claimed' || isFailedStatus(g.status) || g.status == 'action').length) {
+  const report = reportableGames(notify_games);
+  if (report.filter(g => g.status == 'claimed' || isFailedStatus(g.status) || g.status == 'action').length) {
     // Tag as 'summary' only when nothing in the list needs user action —
     // failures and capture-required entries promote it back to 'action'
     // so xh43k's "actions only" mode still surfaces them. (#31)
-    const hasActionable = notify_games.some(g => isFailedStatus(g.status) || g.status === 'action');
+    const hasActionable = isServiceMuted() || report.some(g => isFailedStatus(g.status) || g.status === 'action');
     const attach = ctaFailShot && cfg.notify_attach_screenshots !== false ? { screenshot: ctaFailShot } : {};
-    await notify(`epic-games (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary', ...attach });
+    await notify(`epic-games (${user}):<br>${html_game_list(report)}`, { kind: hasActionable ? 'action' : 'summary', ...attach });
   }
 }
 if (cfg.debug) writeFileSync(path.resolve(cfg.dir.browser, 'cookies.json'), JSON.stringify(await context.cookies()));

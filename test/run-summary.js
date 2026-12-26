@@ -128,4 +128,36 @@ t('runner without "— claimed" lines still shows its count', () => {
   assert.match(m.html, /<b>Steam<\/b><br>✓ 2 claimed/);
 });
 
+const muting = (...ids) => s => ids.includes(s.id) || ids.some(id => names[id] === s.name);
+const AE = `─── AliExpress (v2.4) ───
+Collected coins for today!
+  [run] service=aliexpress ok claimed=1 skipped=0 coins=1234
+`;
+
+t('switched-off check-in service does not trigger activity, but games still do', () => {
+  const quiet = '─── GOG (v2.3) ───\n  [run] service=gog ok claimed=0 skipped=0\n';
+  assert.ok(buildRunSummary({ services: collect(quiet + AE), agg: { claimed: 1 }, mode: 'activity' }));
+  assert.equal(buildRunSummary({ services: collect(quiet + AE), agg: { claimed: 1 }, mode: 'activity', isMuted: muting('aliexpress') }), null);
+  const m = buildRunSummary({ services: collect(LOG + AE), agg: { ...agg, claimed: 4 }, mode: 'activity', nameFor: id => names[id], isMuted: muting('aliexpress') });
+  assert.match(m.html, /: 3 games claimed, 1 failed/);
+  assert.ok(!/AliExpress|check-in/.test(m.html));
+});
+
+t('switched-off service: claims and totals left out, failures and crashes kept', () => {
+  const m = buildRunSummary({ services: collect(LOG), agg, mode: 'always', nameFor: id => names[id], serviceNames: new Set(Object.values(names)), isMuted: muting('prime-gaming', 'epic-games', 'steam') });
+  assert.match(m.html, /: 0 games claimed, 1 failed/);
+  assert.ok(!m.html.includes('Prime Gaming') && !m.html.includes('Baz Runner'));
+  assert.match(m.html, /<b>Epic Games<\/b><br>✗ CTA button never loaded/);
+  assert.match(m.html, /<b>Steam<\/b><br>did not finish/);
+});
+
+t('only switched-off services ran: silent unless something failed', () => {
+  const o = { services: collect(AE), agg: { claimed: 1 }, mode: 'always', isMuted: muting('aliexpress') };
+  assert.equal(buildRunSummary(o), null);
+  assert.ok(buildRunSummary({ ...o, exitCode: 1 }));
+  const c = collect('─── GOG (v2.3) ───\n  [run] service=gog ok claimed=1 skipped=0 failed=2\n');
+  const m = buildRunSummary({ services: c, agg: { claimed: 1, failed: 2 }, mode: 'activity', isMuted: muting('gog') });
+  assert.match(m.html, /✗ 2 failed$/);
+});
+
 console.log(`${passed} passed`);
