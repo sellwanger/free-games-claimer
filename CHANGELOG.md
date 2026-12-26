@@ -4,7 +4,9 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.12
+## Fork changes (sellwanger) — on top of 2.13.14
+
+**Includes feldorn's 2.13.13 and 2.13.14 (2.13.14-r1).** The container starts faster when the browser caches are large (only with `PUID` set, because only then does startup adjust file owners), the browsers' HTTP cache is capped at 100 MB per profile, and Prime Gaming saves a screenshot and page details when Luna loads without its header. With `FGC_REGION=de` those details also recognise the German "Anmelden" button. The Microsoft Rewards fix has no effect here, because this fork doesn't offer that service. Details are under 2.13.13 and 2.13.14 below.
 
 **New: the running version is always visible in the panel header.** So far it was only shown in the Settings sidebar, and the header stayed silent unless an update was available, which looked the same as a check that had failed or was switched off. The version now stands under the panel title with the result of the update check: *✓ up to date*, *update check failed*, *update check off* (`UPDATE_CHECK=0`) or *checking…* right after the start. The green pill still announces a newer release. Clicking the version opens this fork's releases. A failed check is now repeated after 30 minutes instead of 6 hours, and right after an image update the pill no longer announces the version you just installed.
 
@@ -59,6 +61,24 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.14
+
+**Prime Gaming saves what the page showed when Luna doesn't load properly.** Sometimes the Luna page opens without its sign-in button or account name, even after the claimer reloads it. The run then stopped with only `locator.waitFor: Timeout 30000ms exceeded`, which doesn't say whether Amazon blocked the page, showed an error or changed its layout. In the reported case the account was logged out and the page did have a "Sign in" at the top, but not one the claimer recognized. The claimer now saves a screenshot in `data/screenshots/prime-gaming/failed/`, logs the page's address, title, visible buttons and links, and first lines of text (email addresses masked, address without its query part), and ends with a clear message. This doesn't prevent the failure, but it shows the cause.
+
+Prompted by @h1nnak's report in #218.
+
+---
+
+## What's new in 2.13.13
+
+**Microsoft Rewards closes the "About" box that can open when a collapsed dashboard section is expanded.** On some accounts, right after the claimer opened the collapsed Daily set section (new in 2.13.12), an "About Daily set" box was open on top of it. While that box is open the rest of the page is inert, so all three Daily set card clicks still timed out with `<body> intercepts pointer events`, and the points for those cards were missed. The claimer now closes the box after opening a collapsed section (its Close button, or Escape if it has none), and again before it retries a card that failed to click. As a precaution it also clicks a collapsed section's toggle near its right edge instead of its middle, so the pointer isn't left where the header re-renders (it falls back to the plain click if that fails). A section that is already open is not touched.
+
+Reported and fixed by @NinjaArmy36 in #213.
+
+**Faster container start when the browser caches are large.** At every start the container set the owner of every file in `data/` (`chown -R`) before the panel came up. The browser profiles' caches can hold well over 100,000 files (1.5 GB and 159,000 files in one profile here), so on slower storage such as a NAS or Unraid this took several minutes, and Docker could mark the container unhealthy and kill it before the panel started. Startup now changes only the files that don't already belong to the claimer's user, and skips cache folders it already owns. The browsers' HTTP cache is also capped at 100 MB per profile, so it doesn't grow back to gigabytes. A cache that is already larger shrinks on its own as the browser uses it; deleting the `Cache` folders in `data/browser*/Default/` frees the space right away. Logins and cookies are not stored in those folders. Reported by @xh43k in #217.
 
 ---
 
