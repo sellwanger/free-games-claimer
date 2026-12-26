@@ -1,6 +1,6 @@
 import { launchContext, gotoWithRetry } from '#src/browser.js';
 import { writeFileSync } from 'node:fs';
-import { resolve, jsonDb, datetime, filenamify, prompt, notify, html_game_list, log, dataDir, matchKey, stripGpTail, getDiscoveryUserMarkedKeys } from '#src/util.js';
+import { resolve, jsonDb, datetime, filenamify, prompt, notify, isServiceMuted, reportableGames, html_game_list, log, dataDir, matchKey, stripGpTail, getDiscoveryUserMarkedKeys } from '#src/util.js';
 import { cfg } from '#src/config.js';
 import { siteVersion } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, resolveGamerPowerHref } from '#src/gamerpower.js';
@@ -941,7 +941,7 @@ try {
             } else {
               log.warn(`Prime→Steam: ${title} — permanent failure (${errText.split('\n')[0].slice(0, 100)})`);
               failed++;
-              notify_games.push({ title, url: 'https://store.steampowered.com/account/registerkey?key=' + encodeURIComponent(code), status: `Steam refused: ${errText.split('\n')[0].slice(0, 80)}` });
+              notify_games.push({ title, url: 'https://store.steampowered.com/account/registerkey?key=' + encodeURIComponent(code), status: `Steam refused: ${errText.split('\n')[0].slice(0, 80)}`, problem: true });
             }
             dropKey(code);
           } else {
@@ -1030,12 +1030,13 @@ try {
   if (error.message && process.exitCode != 130) await notify(`steam failed: ${error.message.split('\n')[0]}`, { attachLatestScreenshot: true });
 } finally {
   await db.write();
-  if (notify_games.filter(g => g.status === 'claimed' || isFailedStatus(g.status) || g.status === 'action').length) {
+  const report = reportableGames(notify_games);
+  if (report.filter(g => g.problem || g.status === 'claimed' || isFailedStatus(g.status) || g.status === 'action').length) {
     // Tag as 'summary' only when nothing in the list needs user action —
     // failures promote it back to 'action' so xh43k's "actions only"
     // mode still surfaces them. (#31)
-    const hasActionable = notify_games.some(g => isFailedStatus(g.status) || g.status === 'action');
-    await notify(`steam (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary' });
+    const hasActionable = isServiceMuted() || report.some(g => isFailedStatus(g.status) || g.status === 'action');
+    await notify(`steam (${user}):<br>${html_game_list(report)}`, { kind: hasActionable ? 'action' : 'summary' });
   }
 }
 if (page.video()) log.info(`Recorded video — ${await page.video().path()}`);

@@ -95,16 +95,28 @@ function detailLine(d) {
 
 // Returns null when nothing should be sent for this mode, else { title, html }.
 //   mode: 'always' | 'activity' (only when something was claimed or failed)
-export function buildRunSummary({ services, agg = {}, mode = 'always', source = null, durationSec = null, exitCode = 0, titlePrefix = 'Free Games Claimer', nameFor = id => id, serviceNames = null }) {
+//   isMuted(service): switched off under Settings → Notifications → Services.
+//   Such a service is left out, totals included, unless it had a problem.
+export function buildRunSummary({ services, agg = {}, mode = 'always', source = null, durationSec = null, exitCode = 0, titlePrefix = 'Free Games Claimer', nameFor = id => id, serviceNames = null, isMuted = () => false }) {
   if (mode !== 'always' && mode !== 'activity') return null;
+  const muted = new Set(services.filter(isMuted));
+  if (muted.size) {
+    agg = { ...agg };
+    for (const s of muted) {
+      for (const [k, v] of Object.entries(s.fields || {})) if (k !== 'failed' && agg[k]) agg[k] = Math.max(0, agg[k] - v);
+    }
+  }
+  const hasProblem = s => s.failed.length > 0 || !s.fields || (s.fields.failed || 0) > 0;
   const claimed = agg.claimed || 0;
   const failed = agg.failed || 0;
   const anyFailLine = services.some(s => s.failed.length);
   if (mode === 'activity' && !claimed && !failed && !anyFailLine && exitCode === 0) return null;
+  // Only switched-off services ran and all went well: nothing to report.
+  if (services.length && exitCode === 0 && services.every(s => muted.has(s) && !hasProblem(s))) return null;
 
   // A coin check-in is counted as "claimed" by its runner; keep it apart
   // from games so "1 claimed" doesn't suggest a new game.
-  const checkins = services.filter(sv => sv.id && CHECKIN_IDS.has(sv.id)).reduce((n, sv) => n + (sv.fields?.claimed || 0), 0);
+  const checkins = services.filter(sv => !muted.has(sv) && sv.id && CHECKIN_IDS.has(sv.id)).reduce((n, sv) => n + (sv.fields?.claimed || 0), 0);
   const games = Math.max(0, claimed - checkins);
   const totals = [`${games} game${games === 1 ? '' : 's'} claimed`];
   if (checkins) totals.push(`${checkins} daily check-in${checkins === 1 ? '' : 's'}`);
@@ -122,16 +134,18 @@ export function buildRunSummary({ services, agg = {}, mode = 'always', source = 
     // sub-section inside a runner (e.g. "Steam Points Shop") — the registry
     // names tell them apart; sub-sections are skipped.
     if (!s.fields && !s.claimed.length && !s.failed.length && serviceNames && !serviceNames.has(s.name)) continue;
+    if (muted.has(s) && !hasProblem(s)) continue;
     const name = s.id ? (nameFor(s.id) || s.name) : s.name;
     const lines = [];
-    for (const c of s.claimed) lines.push(`✓ ${esc(c)}`);
-    const det = detailLine(s.details || {});
+    if (!muted.has(s)) for (const c of s.claimed) lines.push(`✓ ${esc(c)}`);
+    const det = muted.has(s) ? null : detailLine(s.details || {});
     if (det) lines.push(esc(det));
     for (const f of s.failed) lines.push(`✗ ${esc(f)}`);
     // Claimed per the runner's own count, but no item line to show (a
     // runner that doesn't log "— claimed"): at least say how many.
     const counted = s.fields?.claimed || 0;
-    if (!s.claimed.length && !det && counted > 0) lines.unshift(`✓ ${counted} claimed`);
+    if (!muted.has(s) && !s.claimed.length && !det && counted > 0) lines.unshift(`✓ ${counted} claimed`);
+    if (muted.has(s) && !lines.length && s.fields) lines.push(`✗ ${s.fields.failed} failed`);
     if (!lines.length) {
       const owned = s.fields?.alreadyOwned;
       lines.push(s.fields ? `nothing new${owned ? ` (${owned} already owned)` : ''}` : 'did not finish');

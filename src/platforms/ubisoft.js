@@ -150,4 +150,4 @@ if (promoEntries.length === 0) {
 const lines = promoEntries.map(e => `<a href="${URL_FREE}">${e.name}</a> (${e.edition})`).join('<br>');
 const subject = `Ubisoft has ${promoEntries.length} new free game${promoEntries.length === 1 ? '' : 's'} — claim manually`;
 log.info(subject);
-await notify(`${subject}<br>${lines}`).catch(err => log.warn(`Notify failed: ${err.message.split('\n')[0]}`));
+await notify(`${subject}<br>${lines}`, { news: true }).catch(err => log.warn(`Notify failed: ${err.message.split('\n')[0]}`));

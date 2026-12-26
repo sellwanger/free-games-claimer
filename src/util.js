@@ -277,6 +277,7 @@ import { execFile } from 'child_process';
 import { promises as fsp } from 'node:fs';
 import chalk from 'chalk';
 import { cfg } from './config.js';
+import { dropsNotification, isMuted, isProblemEntry } from './notify-services.js';
 
 // Walk cfg.dir.screenshots recursively for the newest PNG with mtime ≥ this
 // process's start time. Used by notify() when callers pass
@@ -381,6 +382,11 @@ const isAppriseNetworkTransient = (msg) => {
       || /getaddrinfo|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH/i.test(s);
 };
 
+// Fork: has the user switched this runner's service off under Settings →
+// Notifications → Services? Then only the problems of a game list are sent.
+export const isServiceMuted = () => isMuted(cfg.notify_muted_services, MODULE_SERVICE_TAG);
+export const reportableGames = games => isServiceMuted() ? games.filter(isProblemEntry) : games;
+
 export const notify = (html, opts = {}) => {
   if (!cfg.notify) {
     if (cfg.debug) console.debug('notify: NOTIFY is not set!');
@@ -399,6 +405,9 @@ export const notify = (html, opts = {}) => {
   const kind = opts.kind === 'summary' ? 'summary' : 'action';
   const level = cfg.notify_level || 'all';
   if (level === 'off') return Promise.resolve();
+  // Fork: per-service choice. Before the digest branch, so a switched-off
+  // service doesn't end up in the daily digest either.
+  if (dropsNotification(cfg.notify_muted_services, MODULE_SERVICE_TAG, { kind, news: opts.news })) return Promise.resolve();
   if (level === 'actions' && kind === 'summary') return Promise.resolve();
   // Digest tier: buffer per-run summaries into a persistent file that
   // the panel's dedicated digest scheduler (src/panel/panel.js)

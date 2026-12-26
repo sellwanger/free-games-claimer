@@ -2,7 +2,7 @@ import { launchContext, gotoWithRetry } from '#src/browser.js';
 import { checkQualityGate } from '#src/quality-lookup.js';
 import { existsSync, readFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, log, normalizeTitle, awaitUserCaptchaSolve, matchKey, stripGpTail, getDiscoveryUserMarkedKeys, delay, dataDir } from '#src/util.js';
+import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, isServiceMuted, reportableGames, html_game_list, log, normalizeTitle, awaitUserCaptchaSolve, matchKey, stripGpTail, getDiscoveryUserMarkedKeys, delay, dataDir } from '#src/util.js';
 import { cfg } from '#src/config.js';
 import { siteVersion } from '#src/sites.js';
 import { fetchGamerPowerGiveaways, filterFor as filterGpFor, resolveGamerPowerHref } from '#src/gamerpower.js';
@@ -371,6 +371,7 @@ try {
       const notify_entry = { title, url, status };
       if (status !== 'claimed' && status !== 'existed') {
         notify_entry.details = `Game: ${url}`;
+        notify_entry.problem = true;
       }
       notify_games.push(notify_entry);
     }
@@ -471,7 +472,7 @@ try {
         // Bare URLs (no <a href>) so Pushover's HTML-stripping doesn't drop
         // the link entirely. <br> separators render across apprise targets.
         const lines = newPromos.map(g => `${g.title} — ${g.url}`).join('<br>');
-        await notify(`GOG: ${newPromos.length} free game${newPromos.length > 1 ? 's' : ''} available<br>${lines}`);
+        await notify(`GOG: ${newPromos.length} free game${newPromos.length > 1 ? 's' : ''} available<br>${lines}`, { news: true });
       } else {
         log.info(`Catalog watch — ${free.length} free item(s) tracked, no new additions`);
       }
@@ -774,12 +775,13 @@ try {
   if (error.message && process.exitCode != 130) await notify(`gog failed: ${error.message.split('\n')[0]}`, { attachLatestScreenshot: true });
 } finally {
   await db.write();
-  if (notify_games.filter(g => g.status != 'existed').length) {
+  const report = reportableGames(notify_games);
+  if (report.filter(g => g.status != 'existed').length) {
     // Tag as 'summary' only when nothing in the list needs user action —
     // failures promote it back to 'action' so xh43k's "actions only"
     // mode still surfaces them. (#31)
-    const hasActionable = notify_games.some(g => g.status === 'failed' || g.status === 'action');
-    await notify(`gog (${user}):<br>${html_game_list(notify_games)}`, { kind: hasActionable ? 'action' : 'summary' });
+    const hasActionable = isServiceMuted() || report.some(g => g.status === 'failed' || g.status === 'action');
+    await notify(`gog (${user}):<br>${html_game_list(report)}`, { kind: hasActionable ? 'action' : 'summary' });
   }
 }
 if (page.video()) log.info(`Recorded video — ${await page.video().path()}`);
