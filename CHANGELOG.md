@@ -4,7 +4,9 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.14
+## Fork changes (sellwanger) — on top of 2.13.15
+
+**Includes feldorn's 2.13.15 (2.13.15-r1).** The cookie import window in the panel opens again when an ad blocker uses the AdGuard Cookie Notices list. Nothing changes for claiming. Details are under 2.13.15 below.
 
 **New: the running version is always visible in the panel header (2.13.14-r2).** So far it was only shown in the Settings sidebar, and the header stayed silent unless an update was available, which looked the same as a check that had failed or was switched off. The version now stands under the panel title with the result of the update check: *✓ up to date*, *update check failed*, *update check off* (`UPDATE_CHECK=0`) or *checking…* right after the start. The green pill still announces a newer release. Clicking the version opens this fork's releases. A failed check is now repeated after 30 minutes instead of 6 hours, and right after an image update the pill no longer announces the version you just installed.
 
@@ -61,6 +63,14 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.15
+
+**The cookie import window opens again with an ad blocker on.** With a cookie-notice filter list turned on in uBlock Origin or a similar ad blocker, clicking **↑ Cookie** on a Sessions card did nothing. The AdGuard Cookie Notices list hides any element with the id `cookieModal`, on every site, and that was the id of the panel's import window. The window, its parts and its button now have names that don't mention cookies, so these lists shouldn't take them for a cookie banner. Nothing changes in how the import works.
+
+Reported by @dabziuebu4egh2 in #219.
 
 ---
 
