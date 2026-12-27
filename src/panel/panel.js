@@ -934,7 +934,7 @@ function _captureErrorContext() {
         dailyStartTime: sched.dailyStartTime || null,
         loopSeconds: sched.loop || 0,
         runOnStartup: cfg.run_on_startup || 0,
-        msWindow: sched.msHours > 0
+        msWindow: REMOVED_SITE_IDS.has('microsoft') ? null : sched.msHours > 0
           ? { startHour: (sched.msScheduleStart != null ? sched.msScheduleStart : 8), hours: sched.msHours, runWithMainChain: !!cfg.ms_run_with_main_chain }
           : { off: true, runWithMainChain: !!cfg.ms_run_with_main_chain },
       },
@@ -3712,6 +3712,9 @@ async function getStatsSummary() {
       title: latest.title,
       url: latest.url,
     } : null,
+    // Fork: false while Microsoft Rewards is in REMOVED_SITE_IDS, so the Stats
+    // tab leaves out its two tiles instead of showing "Pending" forever.
+    msAvailable: !REMOVED_SITE_IDS.has('microsoft'),
     msPointsBalance: ms.latestBalance,
     msPointsBalanceAt: ms.latestAt,
     msPointsThisWeek: ms.weekEarned,
@@ -4977,7 +4980,7 @@ ${THEME_ROOT_CSS}
 <div class="run-picker-modal" id="runPickerModal" role="dialog" aria-modal="true" aria-labelledby="runPickerTitle" style="display:none" onclick="rpBackdropClick(event)">
   <div class="run-picker-card" onclick="event.stopPropagation()">
     <div class="run-picker-title" id="runPickerTitle">Run Now — pick services</div>
-    <div class="run-picker-sub">Defaults match the current Run-Now behavior (everything except Microsoft Rewards, which adds ~30-45 min). Check anything you want included in this run, uncheck anything to skip.</div>
+    <div class="run-picker-sub">All active services are preselected. Uncheck anything you want to skip in this run.</div>
     <div class="run-picker-body" id="runPickerBody"></div>
     <div class="run-picker-actions">
       <button class="btn btn-cancel" onclick="cancelRunPicker()">Cancel</button>
@@ -5689,10 +5692,10 @@ function renderDiagnosticContext(ctx) {
     flagBits.push('pg_redeem=' + !!f.pg_redeem + (f.pg_redeem ? ' (max ' + (f.pg_redeem_max_attempts || '?') + ' attempts)' : ''));
     if (f.pg_baseUrl) flagBits.push('pg_base_url=' + f.pg_baseUrl);
     flagBits.push('steam_skip_unrated=' + !!f.steam_skip_unrated + ', min_price=' + (f.steam_min_price ?? '?') + ', min_rating=' + (f.steam_min_rating ?? '?'));
-    flagBits.push('ms_search_delay_max=' + (f.ms_search_delay_max ?? '?') + ', ms_redeem_threshold=' + (f.ms_redeem_threshold ?? '?') + ', ms_run_with_main_chain=' + !!f.ms_run_with_main_chain);
+    if (s.msWindow) flagBits.push('ms_search_delay_max=' + (f.ms_search_delay_max ?? '?') + ', ms_redeem_threshold=' + (f.ms_redeem_threshold ?? '?') + ', ms_run_with_main_chain=' + !!f.ms_run_with_main_chain);
     const credsSet = [];
     const credsMiss = [];
-    const credKeys = [['prime-gaming', 'pg_credsSet'], ['epic-games', 'eg_credsSet'], ['steam', 'steam_credsSet'], ['gog', 'gog_credsSet'], ['microsoft', 'ms_credsSet'], ['aliexpress', 'ae_credsSet'], ['joybuy', 'joybuy_credsSet']];
+    const credKeys = [['prime-gaming', 'pg_credsSet'], ['epic-games', 'eg_credsSet'], ['steam', 'steam_credsSet'], ['gog', 'gog_credsSet'], ['aliexpress', 'ae_credsSet']];
     for (const [name, key] of credKeys) (f[key] ? credsSet : credsMiss).push(name);
     flagBits.push('credentials set: ' + (credsSet.join(', ') || '(none)') + (credsMiss.length ? ' — missing: ' + credsMiss.join(', ') : ''));
     flagBits.push('notify_level=' + (f.notify_level || '?') + ', base_path=' + (f.base_path_set ? 'set' : 'unset') + ', public_url=' + (f.public_url_set ? 'set' : 'unset') + ', novnc_url=' + (f.novnc_url_set ? 'set' : 'unset'));
@@ -7120,7 +7123,7 @@ function renderSchedulerSection() {
 
   return '<div class="settings-pane-title">Scheduler</div>' +
     '<div class="setting-help-inline" style="margin-bottom:14px">' +
-      'Drives the main claim chain — Prime, Epic, GOG, Steam, Ubisoft, AliExpress. Microsoft Rewards has its own independent schedule under Services → Microsoft Rewards.' +
+      'Drives the main claim chain — Prime, Epic, GOG, Steam, Ubisoft, AliExpress.' +
     '</div>' +
     '<div class="setting setting-bool">' +
       '<label class="setting-bool-cluster">' +
@@ -7145,7 +7148,7 @@ function renderSchedulerSection() {
       loopRevert +
     '</div>' +
     fieldRow('scheduler.startJitterMinutes', 'Random start delay (minutes)',
-      { hint: 'Adds a random 0 to N minute delay to every scheduled claim-chain start, so runs do not begin at the same clock minute each day. 0 = off. Microsoft Rewards already picks a random time inside its own window. Not applied in legacy combined mode (no start time or interval set, MS window set).' }) +
+      { hint: 'Adds a random 0 to N minute delay to every scheduled claim-chain start, so runs do not begin at the same clock minute each day. 0 = off.' }) +
     fieldRow('scheduler.runOnStartup', 'Run on startup',
       { hint: 'Fire a claim run once when the panel finishes its boot session-check. "One-shot" terminates the container after the run completes — useful with Sablier scale-to-zero or cron-driven docker start/stop.',
         options: [
@@ -7680,13 +7683,15 @@ async function renderStatsTab() {
       { label: 'Last claim',
         value: summary.lastClaim ? formatTimestamp(summary.lastClaim.at, 'relative') : '—',
         hint:  summary.lastClaim ? summary.lastClaim.serviceName + ' · ' + summary.lastClaim.title : '' },
+    ];
+    if (summary.msAvailable) tiles.push(
       { label: 'MS Rewards balance',
         value: msPending ? 'Pending' : fmt(summary.msPointsBalance),
         hint:  msPending ? 'captured on next microsoft run' : 'as of ' + formatTimestamp(summary.msPointsBalanceAt, 'short') },
       { label: 'MS points this week',
         value: msPending ? 'Pending' : fmt(summary.msPointsThisWeek),
         hint:  msPending ? 'captured on next microsoft run' : 'via captured runs' },
-    ];
+    );
     kpis.innerHTML = tiles.map(k =>
       '<div class="kpi"><div class="kpi-label">' + k.label + '</div>' +
       '<div class="kpi-value">' + escapeHtml(String(k.value)) + '</div>' +
@@ -7884,7 +7889,7 @@ function renderScheduleTab() {
     }
 
     if (!state.mainEnabled && !state.msScheduled) {
-      parts.push('<div class="sched-row"><div class="sched-label">Status</div><div class="sched-value muted">Scheduler disabled — set START_TIME, LOOP, or MS_SCHEDULE_HOURS to enable.</div></div>');
+      parts.push('<div class="sched-row"><div class="sched-label">Status</div><div class="sched-value muted">Scheduler disabled — set START_TIME or LOOP to enable.</div></div>');
     }
   }
 
@@ -11748,7 +11753,8 @@ server.listen(PANEL_PORT, async () => {
   // auth-mode banner right after the version line — keeps a single
   // source of truth for auth state. This line intentionally removed.
   const startTime = cfg.daily_start_time;
-  const legacyMode = !startTime && !LOOP_SECONDS && MS_SCHEDULE_HOURS > 0;
+  const msRemoved = REMOVED_SITE_IDS.has('microsoft'); // fork: no MS scheduler, no MS log lines
+  const legacyMode = !msRemoved && !startTime && !LOOP_SECONDS && MS_SCHEDULE_HOURS > 0;
   if (legacyMode) {
     console.log(`[${datetime()}] Scheduler (legacy combined): enabled (full chain anchored 30m before MS window start ${MS_SCHEDULE_START}:00)`);
   } else {
@@ -11759,7 +11765,9 @@ server.listen(PANEL_PORT, async () => {
     } else {
       console.log(`[${datetime()}] Scheduler (main): disabled (set START_TIME or LOOP to enable)`);
     }
-    if (msInlineWithOwnSchedule()) {
+    if (msRemoved) {
+      // nothing to report
+    } else if (msInlineWithOwnSchedule()) {
       console.log(`[${datetime()}] Scheduler (MS): inline with the main chain (MS_RUN_WITH_MAIN_CHAIN), window not used`);
     } else if (MS_SCHEDULE_HOURS > 0) {
       console.log(`[${datetime()}] Scheduler (MS): enabled (random within ${MS_SCHEDULE_START}:00 → ${(MS_SCHEDULE_START + MS_SCHEDULE_HOURS) % 24}:00)`);
@@ -11820,7 +11828,7 @@ server.listen(PANEL_PORT, async () => {
   mainSchedulerLoop().catch(err => {
     console.error(`[${datetime()}] Scheduler (main) crashed:`, err);
   });
-  msSchedulerLoop().catch(err => {
+  if (!msRemoved) msSchedulerLoop().catch(err => {
     console.error(`[${datetime()}] Scheduler (MS) crashed:`, err);
   });
   lenovoSchedulerLoop().catch(err => {

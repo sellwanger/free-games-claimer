@@ -6,6 +6,8 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ## Fork changes (sellwanger) — on top of 2.13.15
 
+**The panel no longer mentions Microsoft Rewards (2.13.15-r2).** This fork doesn't offer Microsoft Rewards, but the Stats tab still had *MS Rewards balance* and *MS points this week*, both stuck on "Pending" forever. The tiles are gone, and so are the remaining hints in the Run Now window, Settings → Scheduler, the Schedule tab, the error report and the startup log. The Environment tab no longer lists the variables of the removed services (Microsoft Rewards, FAB, Joybuy).
+
 **Includes feldorn's 2.13.15 (2.13.15-r1).** The cookie import window in the panel opens again when an ad blocker uses the AdGuard Cookie Notices list. Nothing changes for claiming. Details are under 2.13.15 below.
 
 **New: the running version is always visible in the panel header (2.13.14-r2).** So far it was only shown in the Settings sidebar, and the header stayed silent unless an update was available, which looked the same as a check that had failed or was switched off. The version now stands under the panel title with the result of the update check: *✓ up to date*, *update check failed*, *update check off* (`UPDATE_CHECK=0`) or *checking…* right after the start. The green pill still announces a newer release. Clicking the version opens this fork's releases. A failed check is now repeated after 30 minutes instead of 6 hours, and right after an image update the pill no longer announces the version you just installed.
