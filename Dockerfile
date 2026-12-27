@@ -35,6 +35,11 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates gnupg \
     && mkdir -p /etc/apt/keyrings \
+    # Retry every curl download in this RUN up to 6 times (waits 1+2+4+8+16+32s):
+    # a single 503 from one of these servers used to fail the whole build.
+    # The export and the file (removed with /tmp/* below) don't reach the image.
+    && export CURL_HOME=/tmp/curl && mkdir -p "$CURL_HOME" \
+    && printf '%s\n' 'retry = 6' 'retry-all-errors' > "$CURL_HOME/.curlrc" \
     # Node.js
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
     && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
