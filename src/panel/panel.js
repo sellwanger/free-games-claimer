@@ -3712,6 +3712,9 @@ async function getStatsSummary() {
       title: latest.title,
       url: latest.url,
     } : null,
+    // Fork: false while Microsoft Rewards is in REMOVED_SITE_IDS, so the Stats
+    // tab leaves out its two tiles instead of showing "Pending" forever.
+    msAvailable: !REMOVED_SITE_IDS.has('microsoft'),
     msPointsBalance: ms.latestBalance,
     msPointsBalanceAt: ms.latestAt,
     msPointsThisWeek: ms.weekEarned,
@@ -7680,13 +7683,15 @@ async function renderStatsTab() {
       { label: 'Last claim',
         value: summary.lastClaim ? formatTimestamp(summary.lastClaim.at, 'relative') : '—',
         hint:  summary.lastClaim ? summary.lastClaim.serviceName + ' · ' + summary.lastClaim.title : '' },
+    ];
+    if (summary.msAvailable) tiles.push(
       { label: 'MS Rewards balance',
         value: msPending ? 'Pending' : fmt(summary.msPointsBalance),
         hint:  msPending ? 'captured on next microsoft run' : 'as of ' + formatTimestamp(summary.msPointsBalanceAt, 'short') },
       { label: 'MS points this week',
         value: msPending ? 'Pending' : fmt(summary.msPointsThisWeek),
         hint:  msPending ? 'captured on next microsoft run' : 'via captured runs' },
-    ];
+    );
     kpis.innerHTML = tiles.map(k =>
       '<div class="kpi"><div class="kpi-label">' + k.label + '</div>' +
       '<div class="kpi-value">' + escapeHtml(String(k.value)) + '</div>' +
