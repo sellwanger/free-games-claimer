@@ -6,7 +6,7 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ## Fork changes (sellwanger) — on top of 2.13.15
 
-**Stats no longer shows Microsoft Rewards tiles (2.13.15-r2).** The Stats tab still had *MS Rewards balance* and *MS points this week*, which stayed on "Pending" forever because this fork doesn't offer Microsoft Rewards. Both tiles are gone.
+**The panel no longer mentions Microsoft Rewards (2.13.15-r2).** This fork doesn't offer Microsoft Rewards, but the Stats tab still had *MS Rewards balance* and *MS points this week*, both stuck on "Pending" forever. The tiles are gone, and so are the remaining hints in the Run Now window, Settings → Scheduler, the Schedule tab, the error report and the startup log. The Environment tab no longer lists the variables of the removed services (Microsoft Rewards, FAB, Joybuy).
 
 **Includes feldorn's 2.13.15 (2.13.15-r1).** The cookie import window in the panel opens again when an ad blocker uses the AdGuard Cookie Notices list. Nothing changes for claiming. Details are under 2.13.15 below.
 
