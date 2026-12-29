@@ -4,7 +4,9 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.15
+## Fork changes (sellwanger) — on top of 2.13.18
+
+**Includes feldorn's 2.13.16, 2.13.17 and 2.13.18 (2.13.18-r1).** Steam no longer reopens key giveaways on other sites that you were already told about, which saves 30 seconds each per run. The Sessions card shows the right status as soon as a manual run has signed you in. Epic's page texts now live in one file per language, and this fork's German wording for `FGC_REGION=de` moved to `src/locales/epic/de.js`. That adds the "Weiterstöbern" button after checkout; everything recognised before still is. The FAB and Joybuy changes have no effect here, because this fork doesn't offer those services. Details are under 2.13.16 to 2.13.18 below.
 
 **The panel no longer mentions Microsoft Rewards (2.13.15-r2).** This fork doesn't offer Microsoft Rewards, but the Stats tab still had *MS Rewards balance* and *MS points this week*, both stuck on "Pending" forever. The tiles are gone, and so are the remaining hints in the Run Now window, Settings → Scheduler, the Schedule tab, the error report and the startup log. The Environment tab no longer lists the variables of the removed services (Microsoft Rewards, FAB, Joybuy).
 
@@ -65,6 +67,34 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.18
+
+**FAB signs itself back in when your Epic login is still good.** FAB drops its own session after a while. Signing in again then shows Epic's "Confirm Your Account" page, where one click on your account is enough, but the claimer only looked for the email form and stayed signed out until you logged in by hand. It now clicks the remembered account, in scheduled runs too. By Spectyy in #223. **Check** on the FAB card in the Sessions tab does the same.
+
+**The automatic Joybuy login works on more country sites.** With `JOYBUY_PAGE_URL` set to a site such as `m.joybuy.nl`, the login buttons weren't found because the claimer only knew their French and English text. It now finds them by an id that stays the same across languages. It also waits for the login to finish before it checks in. Before, it could report "Logged in to Joybuy!" too early and then stop with "check-in state could not be determined". By Spectyy in #224.
+
+---
+
+## What's new in 2.13.17
+
+**The Sessions card updates after a manual run signs you in.** If a service was signed out and a run started from the panel signed in, either with your saved login or because you logged in through noVNC, the card kept saying "Not logged in" until the next scheduled run or manual check. The panel now checks that service once when the run ends. Cards that are already right aren't checked again. By Spectyy in #221.
+
+**Steam runs no longer reopen key giveaways you've already been told about.** Some giveaways listed on GamerPower hand out Steam keys on another site, such as Alienware Arena, so there is no Steam page to claim from. The claimer still opened each one on every run and waited 30 seconds for a Steam link that never came. Once it has sent you the notification, it now skips them. Other giveaways are still checked on every run. By Spectyy in #222.
+
+---
+
+## What's new in 2.13.16
+
+**Epic Games claims work in more languages, and adding one is now easy.** Epic shows the store and the checkout in the browser's language even on `/en-US` links, so with `LANG=es_ES.UTF-8`, for example, the claimer couldn't find the checkout buttons and every claim timed out. 50P15 added Spanish (#220), using the wording from the translation tables Epic puts in its own pages. We did the same for every other language those pages offer.
+
+- **Languages:** English, German, Spanish, French, Italian, Polish, Portuguese (Brazil), Russian, Turkish, Japanese, Korean, Chinese, Arabic and Thai. All are recognised at once; there is nothing to set.
+- **One small file per language** in `src/locales/epic/`, with plain phrases instead of search patterns. [docs/TRANSLATIONS.md](docs/TRANSLATIONS.md) explains how to add or fix one, and where to find Epic's exact wording.
+- **Also fixed along the way:** the Get button was never seen as loaded when its label has no "e" or "i" (Polish *Zdobądź*, Japanese, Korean, Chinese and others). "Requires base game" was only recognised in English, Italian *Nella libreria* wasn't recognised as already owned, and the "not available in your region" page was missed in Spanish (Spain) and Italian. Some German after-checkout phrases didn't match what Epic really shows.
+
+The checkout's own wording is confirmed for English, German and Spanish. For the other languages we have the store's wording, which may differ in places. In the EU, the checkout can also ask you to accept the right-of-withdrawal notice, and that button's text is still missing for French, Italian and Polish. If a claim fails in your language, please open an issue with the button's text.
 
 ---
 
