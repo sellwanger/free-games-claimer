@@ -38,6 +38,7 @@ example](INSTALL.md#docker-compose) above:
 | `START_TIME` | | Wall-clock anchor `HH:MM` (24h) for the main schedule. When set, the non-MS chain wakes at this time each day; with a sub-daily `LOOP` (e.g. `14400` = 4h) the anchor seeds the sequence and runs land at `08:00, 12:00, 16:00, 20:00, 00:00, 04:00`. Microsoft Rewards is independent — see [Microsoft Rewards Options](#microsoft-rewards-options). |
 | `START_DAYS` | `0,1,2,3,4,5,6` | Day-of-week mask on the anchored schedule (comma-separated, `0=Sun … 6=Sat`). Only consulted when `START_TIME` is set. Default = all seven days (backward-compatible). Examples: `START_DAYS=4` (Thursdays only), `START_DAYS=1,3,5` (Mon/Wed/Fri). See [Day-of-week filter](#day-of-week-filter). |
 | `START_JITTER` | `0` | Random start delay in minutes (0-720) for the main claim chain. Each scheduled start gets an extra random 0..N minutes, so runs don't begin at the same clock minute every day. Works with `START_TIME` and `LOOP`. Not applied in legacy combined mode (no `START_TIME`/`LOOP`, MS window set). Settings → Scheduler → *Random start delay*. |
+| `LANG` | | Browser language, e.g. `de_DE.UTF-8` or `es_ES.UTF-8`; unset = US English. Best matched to the country your IP is in. Epic shows its store and checkout in this language (see [supported languages](TRANSLATIONS.md)). Prime Gaming, Microsoft, FAB and AliExpress always use English. With `FGC_REGION=de`, Prime Gaming and Epic use German regardless. Env only: set it on the container and recreate it. |
 | `GH_USERNAME` | | Your GitHub username. When set, the panel polls your issues on `sellwanger/free-games-claimer` once a day (anonymous REST, no token) and surfaces new reply activity as an Alerts-tab section. Opt-in via a one-time modal at first Share-to-GitHub click — skipping keeps this empty and the feature silently disabled. Change requires a panel restart. |
 
 **Behind a reverse proxy?** See [Reverse-Proxy Setup](NETWORKING.md#reverse-proxy-setup)
@@ -68,7 +69,7 @@ for `BASE_PATH`, `PUBLIC_URL`, and `NOVNC_URL`.
 | `HEIGHT` | `1080` | Browser/screen height |
 | `VNC_PASSWORD` | | VNC password. No password by default. |
 | `BROWSER_DIR` | `data/browser` | Browser profile directory |
-| `LANG` | `en-US` | Browser locale from POSIX `LANG` (e.g. `de_DE.UTF-8` → `de-DE`), so the fingerprint matches your IP |
+| `LANG` | `en-US` | Browser locale from POSIX `LANG` (e.g. `de_DE.UTF-8` → `de-DE`), so the fingerprint matches your IP. Epic's checkout follows it: see [supported languages](TRANSLATIONS.md) |
 | `FGC_REGION` | | Set to `de` to run **Prime Gaming and Epic Games on the German sites**: `luna.amazon.de` (unless `PG_BASE_URL` is set to something else), `store.epicgames.com/de` + German Epic login, German browser locale for both. Other services are unaffected. Unset = US/English sites as before. |
 | `TZ` | | Container timezone (e.g. `America/Sao_Paulo`); also sets the browser `timezoneId` |
 | `<SVC>_PAGE_URL` | (per-service default) | Override a service's base URL (`EG_`, `GOG_`, `STEAM_`, `FAB_`, `HUMBLE_`, `FANATICAL_`, `LENOVO_`, `UBISOFT_`, `AE_PAGE_URL`; Prime uses `PG_BASE_URL`) |
