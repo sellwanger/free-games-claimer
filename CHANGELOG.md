@@ -4,7 +4,9 @@ Release notes for [Free Games Claimer](README.md). Most recent at the top.
 
 ---
 
-## Fork changes (sellwanger) — on top of 2.13.18
+## Fork changes (sellwanger) — on top of 2.13.19
+
+**Includes feldorn's 2.13.19 (2.13.19-r1).** GOG games redeemed through Prime are no longer marked expired when GOG lists them under a slightly different name, such as *DOOM* and *DOOM (2016)*. Games marked that way by mistake are corrected the next time a Prime code is waiting to be checked. If GOG answers a redeem in an unfamiliar way, the claimer looks for the success message on the page; in this fork it also recognises the German one, which GOG can show with `FGC_REGION=de`. A signed-out AliExpress now gives the login steps instead of asking for a bug report. Details are under 2.13.19 below.
 
 **Includes feldorn's 2.13.16, 2.13.17 and 2.13.18 (2.13.18-r1).** Steam no longer reopens key giveaways on other sites that you were already told about, which saves 30 seconds each per run. The Sessions card shows the right status as soon as a manual run has signed you in. Epic's page texts now live in one file per language, and this fork's German wording for `FGC_REGION=de` moved to `src/locales/epic/de.js`. That adds the "Weiterstöbern" button after checkout; everything recognised before still is. The FAB and Joybuy changes have no effect here, because this fork doesn't offer those services. Details are under 2.13.16 to 2.13.18 below.
 
@@ -67,6 +69,19 @@ They no longer show up anywhere in the panel (Sessions, Settings → Services, S
 Without it nothing changes. With it, Prime uses `luna.amazon.de` (an explicit `PG_BASE_URL` still wins), Epic uses `store.epicgames.com/de` and the German login, and both open the browser in German, so the pages match a German IP and account. The button and label checks for both services now accept the German texts next to the English ones (sign-in, "Collected", success screens, "Free Now" tiles, base-game and region notices, loading placeholder, the 18+ "Weiter" gate, Microsoft Store and GOG redeem steps).
 
 The Prime/Epic timeout fixes from this fork are part of upstream since 2.12.32 and are no longer listed here.
+
+---
+
+## What's new in 2.13.19
+
+**GOG games from Prime are no longer marked expired when GOG uses a slightly different name.** After Prime hands out a GOG code, the GOG run checks whether the game is in your library, but it only accepted exactly the same title. *Construction Simulator 3* is *Construction Simulator 3 - Pocket Edition* on GOG and *DOOM* is *DOOM (2016)*, so both were marked "likely expired" although the redeem had worked.
+
+- For codes GOG reports as used, the check now accepts a release year or an "... Edition" ending. Sequels still don't count as the same game.
+- The name GOG gives for a code is now saved and used for the check too.
+- Games already marked expired by mistake are corrected the next time a Prime code is waiting to be checked.
+- If GOG answers a redeem in a way the claimer doesn't know, it now looks for the "Code redeemed successfully!" message before giving up, and logs GOG's answer (without the code).
+
+**A signed-out AliExpress no longer asks you to report a bug.** The error ended with "please report it" and raised the report banner on every run, although logging in again is all it needs (#212, #225). The message now gives the login steps, and the error stays listed in the panel with a "login" tag. The usual expired-session alert is unchanged.
 
 ---
 
